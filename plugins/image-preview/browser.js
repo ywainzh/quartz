@@ -67,6 +67,21 @@
     scale = clamped
     render()
   }
+  function closePreview() {
+    if (!dialog?.open) return
+    const focus = sourceImage?.isConnected
+      ? (sourceImage.closest("a") ?? sourceImage)
+      : previousFocus
+    document.documentElement.style.overflow = previousOverflow ?? ""
+    previewImage.removeAttribute("src")
+    drag = null
+    sourceImage = null
+    dialog.close()
+    if (focus?.isConnected)
+      setTimeout(() => {
+        if (!dialog?.open) focus.focus({ preventScroll: true })
+      }, 0)
+  }
   function createDialog() {
     dialog = document.createElement("dialog")
     dialog.className = "quartz-image-preview"
@@ -83,7 +98,7 @@
     close.className = "quartz-image-preview-close"
     close.setAttribute("aria-label", "关闭图片预览")
     close.textContent = "×"
-    close.addEventListener("click", () => dialog.close())
+    close.addEventListener("click", closePreview)
     const toolbar = document.createElement("div")
     toolbar.className = "quartz-image-preview-toolbar"
     const button = (label, text, action) => {
@@ -106,7 +121,7 @@
     dialog.append(previewImage, close, toolbar, hint)
     document.body.append(dialog)
     dialog.addEventListener("click", (event) => {
-      if (event.target === dialog) dialog.close()
+      if (event.target === dialog) closePreview()
     })
     dialog.addEventListener(
       "wheel",
@@ -152,13 +167,9 @@
       if (event.key === "-") zoom(scale / 1.25)
       if (event.key === "0") fit()
     })
-    dialog.addEventListener("close", () => {
-      document.documentElement.style.overflow = previousOverflow ?? ""
-      previewImage.removeAttribute("src")
-      drag = null
-      const focus = sourceImage?.isConnected ? sourceImage : previousFocus
-      if (focus?.isConnected) setTimeout(() => focus.focus({ preventScroll: true }), 0)
-      sourceImage = null
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault()
+      closePreview()
     })
   }
   function open(image) {
@@ -213,7 +224,7 @@
     }
   })
   document.addEventListener("prenav", () => {
-    if (dialog?.open) dialog.close()
+    closePreview()
     dialog?.remove()
     dialog = null
   })

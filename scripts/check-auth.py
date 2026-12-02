@@ -32,7 +32,7 @@ def request(url, data=None):
         return error.code, error.headers, error.read()
 
 
-assets = list((ROOT / "public/static/fonts").glob("*.woff2"))
+assets = [*list((ROOT / "public/static/fonts").glob("*.woff2")), *list((ROOT / "public/static/fonts").glob("*.ttf"))]
 protected = ["/", "/static/contentIndex.json", "/404.html", "/missing-resource.png"]
 if assets:
     protected.append("/static/fonts/" + assets[0].name)
