@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=./quartz/plugins/quartz-plugins.schema.json
+extends: default
+configuration:
+  pageTitle: 个人知识库
+  locale: zh-CN
+  baseUrl: obsidian.0222999.xyz
+  analytics: null
+  prefetch: hover
+  publishAssets: referenced
+  ignorePatterns:
+    - "**/.git/**"
+    - "**/.obsidian/**"
+    - "**/.github/**"
+    - "**/AGENTS.md"
+    - "**/agent.md"
+    - "**/private/**"
+    - "**/templates/**"
+    - "**/.env*"
+    - "**/*.pem"
+    - "**/*.key"
+  fonts:
+    fontOrigin: selfHosted
+  contentIndex:
+    enableSiteMap: false
+    enableRSS: false
+plugins:
+  - source: "@quartz-community/created-modified-date"
+    options:
+      priority:
+        - frontmatter
+        - filesystem
+  - source: "@quartz-community/og-image"
+    enabled: false
+  - source: "@quartz-community/encrypted-pages"
+    enabled: false
+  - source: "@quartz-community/cname"
+    enabled: false
+  - source: "@quartz-community/footer"
+    options:
+      links:
+        GitHub: null
+        Discord Community: null
+        退出登录: https://auth.obsidian.0222999.xyz/logout

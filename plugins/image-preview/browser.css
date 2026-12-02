@@ -1,0 +1,97 @@
+article img.quartz-image-preview-trigger {
+  cursor: zoom-in;
+}
+article img.quartz-image-preview-trigger:focus-visible {
+  outline: 2px solid var(--secondary);
+  outline-offset: 4px;
+}
+dialog.quartz-image-preview {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  background: transparent;
+  overflow: hidden;
+}
+dialog.quartz-image-preview[open] {
+  display: grid;
+  place-items: center;
+}
+dialog.quartz-image-preview::backdrop {
+  background: rgb(0 0 0 / 82%);
+}
+.quartz-image-preview-image {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  content-visibility: visible;
+  touch-action: none;
+  user-select: none;
+  transform-origin: center;
+  will-change: transform;
+  object-fit: contain;
+  border-radius: 4px;
+}
+.quartz-image-preview-close {
+  z-index: 2;
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 45%);
+  border-radius: 50%;
+  background: rgb(0 0 0 / 40%);
+  color: white;
+  font-size: 32px;
+  line-height: 1;
+  cursor: pointer;
+}
+.quartz-image-preview-close:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 4px;
+}
+.quartz-image-preview-toolbar {
+  position: absolute;
+  z-index: 2;
+  bottom: max(38px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border: 1px solid rgb(255 255 255 / 35%);
+  border-radius: 28px;
+  background: rgb(0 0 0 / 75%);
+  color: white;
+  font-size: 14px;
+}
+.quartz-image-preview-toolbar button {
+  min-width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: white;
+  cursor: pointer;
+  font: inherit;
+}
+.quartz-image-preview-toolbar button:focus-visible {
+  outline: 2px solid white;
+  border-radius: 4px;
+}
+.quartz-image-preview-hint {
+  position: absolute;
+  bottom: 12px;
+  color: rgb(255 255 255 / 80%);
+  font-size: 12px;
+  pointer-events: none;
+}

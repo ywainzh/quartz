@@ -12,3 +12,5 @@ replit.nix
 .quartz/
 quartz/cli/tui/dist/
 .turbo/
+plugins/image-preview/dist/
+scripts/__pycache__/
