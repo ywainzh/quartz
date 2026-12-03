@@ -131,6 +131,9 @@ function clearActivePopover() {
 }
 
 function setupPopovers() {
+  if (window.matchMedia("(max-width: 800px), (hover: none)").matches) {
+    return
+  }
   const links = [...document.querySelectorAll("a.internal")] as HTMLAnchorElement[]
   for (const link of links) {
     link.addEventListener("mouseenter", mouseEnterHandler)

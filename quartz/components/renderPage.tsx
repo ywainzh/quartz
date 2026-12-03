@@ -90,25 +90,46 @@ export function pageResources(
   }
 
   const extracted = ctx?.extractedInlineResources
-  const resolvedCss: CSSResource[] = staticResources.css.map((resource) => {
-    if (!(resource.inline ?? false) || !extracted) return resource
+  const seenResolvedCss = new Set<string>()
+  const resolvedCss: CSSResource[] = []
+  for (const resource of staticResources.css) {
+    if (!(resource.inline ?? false) || !extracted) {
+      resolvedCss.push(resource)
+      continue
+    }
     const filename = extracted.get(resource.content)
-    if (!filename) return resource
-    return { content: joinSegments(baseDir, filename) }
-  })
+    if (!filename) {
+      resolvedCss.push(resource)
+      continue
+    }
+    if (seenResolvedCss.has(filename)) continue
+    seenResolvedCss.add(filename)
+    resolvedCss.push({ content: joinSegments(baseDir, filename) })
+  }
 
-  const resolvedJs: JSResource[] = staticResources.js.map((resource) => {
-    if (resource.contentType !== "inline" || !extracted) return resource
+  const seenResolvedJs = new Set<string>()
+  const resolvedJs: JSResource[] = []
+  for (const resource of staticResources.js) {
+    if (resource.contentType !== "inline" || !extracted) {
+      resolvedJs.push(resource)
+      continue
+    }
     const filename = extracted.get(resource.script)
-    if (!filename) return resource
-    return {
+    if (!filename) {
+      resolvedJs.push(resource)
+      continue
+    }
+    const dedupeKey = `${resource.loadTime}:${resource.moduleType ?? "classic"}:${filename}`
+    if (seenResolvedJs.has(dedupeKey)) continue
+    seenResolvedJs.add(dedupeKey)
+    resolvedJs.push({
       src: joinSegments(baseDir, filename),
       loadTime: resource.loadTime,
       contentType: "external" as const,
       moduleType: resource.moduleType,
       spaPreserve: resource.spaPreserve,
-    }
-  })
+    })
+  }
 
   const contentIndexPath = joinSegments(baseDir, "static/contentIndex.json")
   // static/contentIndex.json is emitted by the content-index plugin, which may be disabled.

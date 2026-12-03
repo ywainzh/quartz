@@ -384,9 +384,12 @@ export const ComponentResources: QuartzEmitterPlugin = () => {
 
       const prescript = await joinScripts(componentResources.beforeDOMLoaded)
 
+      const bundleResources = Boolean(cfg.bundleResources)
+
       let postscript: string
-      if (!useHashing) {
-        // Serve mode: monolithic IIFE bundle for fast rebuilds
+      if (!useHashing || bundleResources) {
+        // Serve mode or bundled production mode: single minified IIFE bundle in exact order,
+        // avoiding multi-hop dynamic import waterfalls.
         postscript = await joinScripts(componentResources.afterDOMLoaded)
       } else {
         // Production: emit each afterDOMLoaded script as an individual cached file,
@@ -471,6 +474,7 @@ export const ComponentResources: QuartzEmitterPlugin = () => {
       // This prevents large inline payloads (e.g. theme CSS) from being duplicated
       // into every HTML page's <head>.
       const extractedInlineResources = new Map<string, string>()
+      const inlineCssEntries: { raw: string; output: string }[] = []
       for (const cssResource of resources.css) {
         if (!(cssResource.inline ?? false)) continue
 
@@ -487,6 +491,11 @@ export const ComponentResources: QuartzEmitterPlugin = () => {
           output = cssResource.content
         }
 
+        if (bundleResources) {
+          inlineCssEntries.push({ raw: cssResource.content, output })
+          continue
+        }
+
         const hash = hashContent(output)
         const slug = `static/resource-style-${hash}`
         const filename = `${slug}.css`
@@ -500,8 +509,36 @@ export const ComponentResources: QuartzEmitterPlugin = () => {
         })
       }
 
+      if (bundleResources && inlineCssEntries.length > 0) {
+        const combinedCss = inlineCssEntries.map((entry) => entry.output).join("\n")
+        const hash = hashContent(combinedCss)
+        const slug = `static/resource-style-${hash}`
+        const filename = `${slug}.css`
+        for (const entry of inlineCssEntries) {
+          extractedInlineResources.set(entry.raw, filename)
+        }
+
+        yield write({
+          ctx,
+          slug: slug as FullSlug,
+          ext: ".css",
+          content: combinedCss,
+        })
+      }
+
+      const bundledClassicBefore: string[] = []
+      const bundledClassicAfter: string[] = []
       for (const jsResource of resources.js) {
         if (jsResource.contentType !== "inline") continue
+
+        if (bundleResources && jsResource.moduleType !== "module") {
+          if (jsResource.loadTime === "beforeDOMReady") {
+            bundledClassicBefore.push(jsResource.script)
+          } else {
+            bundledClassicAfter.push(jsResource.script)
+          }
+          continue
+        }
 
         const minified = await joinScripts([jsResource.script])
         const hash = hashContent(minified)
@@ -509,6 +546,27 @@ export const ComponentResources: QuartzEmitterPlugin = () => {
         const slug = `static/resource-${loadTimePrefix}-${hash}`
         const filename = `${slug}.js`
         extractedInlineResources.set(jsResource.script, filename)
+
+        yield write({
+          ctx,
+          slug: slug as FullSlug,
+          ext: ".js",
+          content: minified,
+        })
+      }
+
+      for (const [prefix, scripts] of [
+        ["before", bundledClassicBefore],
+        ["after", bundledClassicAfter],
+      ] as const) {
+        if (scripts.length === 0) continue
+        const minified = await joinScripts(scripts)
+        const hash = hashContent(minified)
+        const slug = `static/resource-${prefix}-${hash}`
+        const filename = `${slug}.js`
+        for (const script of scripts) {
+          extractedInlineResources.set(script, filename)
+        }
 
         yield write({
           ctx,

@@ -5,7 +5,7 @@ configuration:
   locale: zh-CN
   baseUrl: obsidian.0222999.xyz
   analytics: null
-  prefetch: hover
+  prefetch: viewport
   publishAssets: referenced
   ignorePatterns:
     - "**/.git/**"
@@ -19,7 +19,11 @@ configuration:
     - "**/*.pem"
     - "**/*.key"
   fonts:
-    fontOrigin: selfHosted
+    fontOrigin: local
+    header: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif'
+    body: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif'
+    code: '"Cascadia Code", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace'
+    interface: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif'
   contentIndex:
     enableSiteMap: false
     enableRSS: false
@@ -29,6 +33,12 @@ plugins:
       priority:
         - frontmatter
         - filesystem
+  - source: "@quartz-community/latex"
+    enabled: false
+  - source: "@quartz-community/canvas-page"
+    enabled: false
+  - source: "@quartz-community/bases-page"
+    enabled: false
   - source: "@quartz-community/og-image"
     enabled: false
   - source: "@quartz-community/encrypted-pages"
@@ -36,8 +46,4 @@ plugins:
   - source: "@quartz-community/cname"
     enabled: false
   - source: "@quartz-community/footer"
-    options:
-      links:
-        GitHub: null
-        Discord Community: null
-        退出登录: https://auth.obsidian.0222999.xyz/logout
+    enabled: false

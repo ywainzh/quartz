@@ -60,9 +60,11 @@ export default (() => {
       <head>
         <title>{title}</title>
         <meta charSet="utf-8" />
-        {coreStylesheet && <link rel="preload" href={coreStylesheet} as="style" />}
+        {coreStylesheet && (
+          <link rel="preload" href={coreStylesheet} as="style" data-persist="true" />
+        )}
         {coreScript && coreScript.contentType === "external" && (
-          <link rel="preload" href={coreScript.src} as="script" />
+          <link rel="preload" href={coreScript.src} as="script" data-persist="true" />
         )}
         {cfg.theme.cdnCaching && cfg.theme.fontOrigin === "googleFonts" && !fontsPluginOn && (
           <>
@@ -109,7 +111,7 @@ export default (() => {
           </>
         )}
 
-        <link rel="icon" href={iconPath} />
+        <link rel="icon" href={iconPath} data-persist="true" />
         <meta name="description" content={description} />
         <meta name="generator" content="Quartz" />
 

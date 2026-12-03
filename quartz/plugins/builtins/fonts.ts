@@ -407,6 +407,7 @@ export const Fonts: QuartzEmitterPlugin<FontsConfig> = (userOpts) => {
             h("link", {
               rel: "stylesheet",
               href: `${pathToRoot((fileData?.slug ?? "index") as FullSlug)}/${SELF_HOSTED_STYLESHEET}`,
+              "data-persist": "true",
             }),
         ]
       }
@@ -415,7 +416,12 @@ export const Fonts: QuartzEmitterPlugin<FontsConfig> = (userOpts) => {
     async emit(ctx) {
       if (fontOriginOf(options, themeOf(ctx)) !== "selfHosted") return []
       const href = googleFontHref(resolveFontSpecs(options, readConfiguredTypography(ctx)))
-      const res = await fetch(href)
+      const res = await fetch(href, {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        },
+      })
       if (!res.ok)
         throw new Error(`[fonts] Failed to fetch Google Fonts CSS: ${res.status} ${res.statusText}`)
       const { processedStylesheet, fontFiles } = processGoogleFonts(await res.text())

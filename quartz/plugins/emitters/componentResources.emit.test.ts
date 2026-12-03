@@ -293,6 +293,42 @@ describe("ComponentResources emitter", () => {
     assert.ok(!written.some((f) => f.startsWith("component-")), written.join(", "))
     assert.equal(ctx.componentCssMap!.size, 0)
   })
+
+  test("bundleResources: consolidates postscript and inline plugin resources into hashed bundles", async () => {
+    const resources = {
+      css: [
+        { content: ".a { color: red; }", inline: true },
+        { content: ".b { color: blue; }", inline: true },
+      ],
+      js: [
+        { script: "window.__p1 = 1", loadTime: "afterDOMReady", contentType: "inline" },
+        { script: "window.__p2 = 2", loadTime: "afterDOMReady", contentType: "inline" },
+        {
+          script: "window.__mod = 3",
+          loadTime: "afterDOMReady",
+          contentType: "inline",
+          moduleType: "module",
+        },
+      ],
+      additionalHead: [],
+    } as unknown as StaticResources
+    const { ctx, written, read } = await emit({ bundleResources: true }, { resources })
+    assert.ok(!written.some((f) => f.startsWith("static/scripts/")))
+    const postscriptName = ctx.hashedResourceNames!["postscript.js"]
+    assert.match(postscriptName, /^postscript-[0-9a-f]{8}\.js$/)
+    const postscript = read(postscriptName)
+    assert.ok(postscript.includes("__widgetAfter") && postscript.includes("__stub_spa"))
+    const cssA = ctx.extractedInlineResources!.get(".a { color: red; }")!
+    const cssB = ctx.extractedInlineResources!.get(".b { color: blue; }")!
+    assert.equal(cssA, cssB)
+    assert.match(read(cssA), /\.a\{color:red\}\n\.b\{color:#00f\}/)
+    const js1 = ctx.extractedInlineResources!.get("window.__p1 = 1")!
+    const js2 = ctx.extractedInlineResources!.get("window.__p2 = 2")!
+    const jsMod = ctx.extractedInlineResources!.get("window.__mod = 3")!
+    assert.equal(js1, js2)
+    assert.notEqual(js1, jsMod)
+    assert.ok(read(js1).includes("__p1=1") && read(js1).includes("__p2=2"))
+  })
 })
 
 describe("analytics scripts", () => {

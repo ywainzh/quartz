@@ -111,6 +111,11 @@ export interface GlobalConfiguration {
   publishAssets?: "all" | "referenced"
   /** How file paths become URLs. */
   slugs?: SlugsConfig
+  /**
+   * Bundle component afterDOMLoaded scripts and inline plugin assets into fewer content-hashed
+   * files to eliminate waterfall requests and reduce HTTP overhead.
+   */
+  bundleResources?: boolean
 }
 
 export interface SlugsConfig {

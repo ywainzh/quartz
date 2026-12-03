@@ -16,8 +16,12 @@ if (files.includes("sitemap.xml") || files.includes("index.xml"))
 const homepage = await fs.readFile(path.join(output, "index.html"), "utf8")
 if (!homepage.includes("个人知识库") || !homepage.includes("退出登录"))
   throw new Error("Homepage or logout navigation is missing")
-if (/https?:\/\/(?:fonts\.googleapis\.com|fonts\.gstatic\.com|plausible\.io)/.test(homepage)) {
-  throw new Error("Private site must not load remote fonts or analytics")
+if (
+  /https?:\/\/(?:fonts\.googleapis\.com|fonts\.gstatic\.com|plausible\.io|cdn\.jsdelivr\.net)/.test(
+    homepage,
+  )
+) {
+  throw new Error("Private site must not load remote fonts, CDN assets or analytics")
 }
 if (
   homepage.includes("https://cdn.jsdelivr.net/npm/d3") ||
@@ -25,15 +29,23 @@ if (
 ) {
   throw new Error("Graph dependencies must be served from this site")
 }
-for (const library of ["d3.min.js", "pixi.min.js", "copy-tex.min.js"]) {
+for (const library of ["d3.min.js", "pixi.min.js"]) {
   await fs.access(path.join(output, "static/plugins/site-vendor", library))
 }
+for (const gzFile of ["index.html.gz", "static/contentIndex.json.gz"]) {
+  await fs.access(path.join(output, gzFile))
+}
 for (const file of files.filter(
-  (entry) => entry.endsWith(".js") && entry.startsWith("static/resource-"),
+  (entry) =>
+    entry.endsWith(".js") &&
+    (entry.startsWith("static/resource-") || /^postscript-[0-9a-f]{8}\.js$/.test(entry)),
 )) {
   const script = await fs.readFile(path.join(output, file), "utf8")
   if (/https:\/\/cdn\.jsdelivr\.net\/npm\/(?:d3|pixi\.js)@/.test(script)) {
     throw new Error("Graph lazy loader still points at an external CDN")
+  }
+  if (script.includes("checkVisibility")) {
+    throw new Error("Mobile explorer script still depends on Element.prototype.checkVisibility")
   }
 }
 console.log(

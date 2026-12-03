@@ -20,13 +20,13 @@ import { fetchCanonical } from "./util"
 type Mode = "viewport" | "hover"
 
 /** How long a fetched page is used before it is fetched again. */
-const MAX_AGE_MS = 5 * 60 * 1000
+const MAX_AGE_MS = 30 * 60 * 1000
 /** Pages kept in memory (the oldest go first). */
-const MAX_PAGES = 40
+const MAX_PAGES = 100
 /** Pages fetched at once from the viewport. */
 const CONCURRENCY = 2
 /** Pages fetched from the viewport per page view. */
-const VIEWPORT_BUDGET = 30
+const VIEWPORT_BUDGET = 12
 /** Pointing at a link this long counts as intent (instant.page's figure). */
 const HOVER_DELAY_MS = 65
 
@@ -41,6 +41,20 @@ function keyOf(url: URL): string {
   const u = new URL(url)
   u.hash = ""
   return u.toString()
+}
+
+// Seed the initial SSR document into the in-memory cache before SPA/components mutate the DOM,
+// so navigating away and returning to the landing page is instantaneous.
+if (spa && typeof window !== "undefined" && typeof document !== "undefined") {
+  const initialUrl = new URL(window.location.href)
+  cache.set(keyOf(initialUrl), {
+    time: Date.now(),
+    page: Promise.resolve({
+      url: initialUrl.toString(),
+      contentType: "text/html",
+      text: "<!DOCTYPE html>\n" + document.documentElement.outerHTML,
+    }),
+  })
 }
 
 function constrained(): boolean {

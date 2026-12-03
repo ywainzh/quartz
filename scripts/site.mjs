@@ -3,6 +3,8 @@ import path from "node:path"
 import http from "node:http"
 import os from "node:os"
 import { createHash } from "node:crypto"
+import { gzip } from "node:zlib"
+import { promisify } from "node:util"
 import { spawn, spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { globby } from "globby"
@@ -120,8 +122,52 @@ function build() {
   })
 }
 
+const gzipAsync = promisify(gzip)
+const COMPRESSIBLE_EXTENSIONS = new Set([
+  ".html",
+  ".js",
+  ".css",
+  ".json",
+  ".svg",
+  ".xml",
+  ".txt",
+  ".ico",
+  ".ttf",
+  ".otf",
+])
+
+async function precompress() {
+  const files = await globby("**/*", { cwd: output, onlyFiles: true })
+  let count = 0
+  let rawBytes = 0
+  let gzBytes = 0
+  await Promise.all(
+    files.map(async (relative) => {
+      if (relative.endsWith(".gz")) return
+      if (!COMPRESSIBLE_EXTENSIONS.has(path.extname(relative).toLowerCase())) return
+      const fullPath = path.join(output, relative)
+      const content = await fs.readFile(fullPath)
+      if (content.length < 1024) return
+      const compressed = await gzipAsync(content, { level: 9 })
+      if (compressed.length < content.length) {
+        await fs.writeFile(`${fullPath}.gz`, compressed)
+        count++
+        rawBytes += content.length
+        gzBytes += compressed.length
+      }
+    }),
+  )
+  const savedPct = rawBytes > 0 ? Math.round((1 - gzBytes / rawBytes) * 100) : 0
+  console.log(
+    `Pre-compressed ${count} assets (${Math.round(rawBytes / 1024)} KB -> ${Math.round(gzBytes / 1024)} KB, -${savedPct}%)`,
+  )
+}
+
 await prepare()
 await build()
+if (mode === "build") {
+  await precompress()
+}
 await fs.access(path.join(output, "index.html"))
 const contentIndex = JSON.parse(
   await fs.readFile(path.join(output, "static", "contentIndex.json"), "utf8"),
