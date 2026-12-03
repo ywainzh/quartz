@@ -26,13 +26,6 @@ export const ImagePreview: QuartzTransformerPlugin = () => ({
   externalResources() {
     const directory = path.resolve("plugins/image-preview")
     return {
-      assets: [
-        { from: path.resolve("node_modules/d3/dist/d3.min.js"), to: "site-vendor/d3.min.js" },
-        {
-          from: path.resolve("node_modules/pixi.js/dist/pixi.min.js"),
-          to: "site-vendor/pixi.min.js",
-        },
-      ],
       css: [
         { inline: true, content: fs.readFileSync(path.join(directory, "browser.css"), "utf8") },
       ],

@@ -33,6 +33,8 @@ plugins:
       priority:
         - frontmatter
         - filesystem
+  - source: "@quartz-community/graph"
+    enabled: false
   - source: "@quartz-community/latex"
     enabled: false
   - source: "@quartz-community/canvas-page"

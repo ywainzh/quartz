@@ -25,12 +25,10 @@ if (
 }
 if (
   homepage.includes("https://cdn.jsdelivr.net/npm/d3") ||
-  homepage.includes("https://cdn.jsdelivr.net/npm/pixi.js")
+  homepage.includes("https://cdn.jsdelivr.net/npm/pixi.js") ||
+  homepage.includes('data-quartz-plugin="graph"')
 ) {
-  throw new Error("Graph dependencies must be served from this site")
-}
-for (const library of ["d3.min.js", "pixi.min.js"]) {
-  await fs.access(path.join(output, "static/plugins/site-vendor", library))
+  throw new Error("Graph component or dependencies should not be present")
 }
 for (const gzFile of ["index.html.gz", "static/contentIndex.json.gz"]) {
   await fs.access(path.join(output, gzFile))
