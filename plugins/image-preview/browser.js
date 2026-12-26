@@ -8,7 +8,15 @@
     scale = 1,
     offsetX = 0,
     offsetY = 0,
-    drag
+    gesture,
+    suppressClick = false
+  const pointers = new Map()
+
+  const clampScale = (value) => Math.min(8, Math.max(0.25, value))
+  const viewportCenter = () => {
+    const bounds = dialog.getBoundingClientRect()
+    return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 }
+  }
 
   function canPreview(image) {
     if (
@@ -48,9 +56,10 @@
   }
   function fit() {
     if (!dialog?.open || !previewImage.naturalWidth) return
+    const bounds = dialog.getBoundingClientRect()
     const ratio = Math.min(
-      (innerWidth - 48) / previewImage.naturalWidth,
-      (innerHeight - 120) / previewImage.naturalHeight,
+      Math.max(1, bounds.width - 32) / previewImage.naturalWidth,
+      Math.max(1, bounds.height - 160) / previewImage.naturalHeight,
     )
     fitWidth = previewImage.naturalWidth * ratio
     fitHeight = previewImage.naturalHeight * ratio
@@ -59,12 +68,59 @@
     offsetY = 0
     render()
   }
-  function zoom(next, clientX = innerWidth / 2, clientY = innerHeight / 2) {
-    const clamped = Math.min(8, Math.max(0.25, next))
+  function zoom(next, clientX = viewportCenter().x, clientY = viewportCenter().y) {
+    const center = viewportCenter()
+    const clamped = clampScale(next)
     const multiplier = clamped / scale
-    offsetX = (clientX - innerWidth / 2) * (1 - multiplier) + offsetX * multiplier
-    offsetY = (clientY - innerHeight / 2) * (1 - multiplier) + offsetY * multiplier
+    offsetX = (clientX - center.x) * (1 - multiplier) + offsetX * multiplier
+    offsetY = (clientY - center.y) * (1 - multiplier) + offsetY * multiplier
     scale = clamped
+    render()
+  }
+  function beginGesture() {
+    const points = [...pointers.values()]
+    if (points.length === 0) {
+      gesture = null
+      return
+    }
+    const [first, second] = points
+    gesture = {
+      x: second ? (first.x + second.x) / 2 : first.x,
+      y: second ? (first.y + second.y) / 2 : first.y,
+      distance: second ? Math.max(1, Math.hypot(second.x - first.x, second.y - first.y)) : 0,
+      scale,
+      offsetX,
+      offsetY,
+    }
+    if (second) suppressClick = true
+  }
+  function moveGesture(event) {
+    if (!pointers.has(event.pointerId) || !gesture) return
+    event.preventDefault()
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    const [first, second] = [...pointers.values()]
+    const x = second ? (first.x + second.x) / 2 : first.x
+    const y = second ? (first.y + second.y) / 2 : first.y
+    if (second && gesture.distance) {
+      const distance = Math.hypot(second.x - first.x, second.y - first.y)
+      scale = clampScale((gesture.scale * distance) / gesture.distance)
+      const ratio = scale / gesture.scale
+      const center = viewportCenter()
+      offsetX = x - center.x - (gesture.x - center.x - gesture.offsetX) * ratio
+      offsetY = y - center.y - (gesture.y - center.y - gesture.offsetY) * ratio
+    } else {
+      offsetX = gesture.offsetX + x - gesture.x
+      offsetY = gesture.offsetY + y - gesture.y
+      if (Math.hypot(x - gesture.x, y - gesture.y) > 4) suppressClick = true
+    }
+    render()
+  }
+  function endGesture(event) {
+    if (!pointers.delete(event.pointerId)) return
+    if (dialog.hasPointerCapture(event.pointerId)) dialog.releasePointerCapture(event.pointerId)
+    if (previewImage.hasPointerCapture(event.pointerId))
+      previewImage.releasePointerCapture(event.pointerId)
+    beginGesture()
     render()
   }
   function closePreview() {
@@ -74,7 +130,8 @@
       : previousFocus
     document.documentElement.style.overflow = previousOverflow ?? ""
     previewImage.removeAttribute("src")
-    drag = null
+    pointers.clear()
+    gesture = null
     sourceImage = null
     dialog.close()
     if (focus?.isConnected)
@@ -117,10 +174,17 @@
     button("适配窗口", "适配", fit)
     const hint = document.createElement("span")
     hint.className = "quartz-image-preview-hint"
-    hint.textContent = "滚轮缩放 · 拖动查看 · Esc 关闭"
+    hint.textContent = matchMedia("(pointer: coarse)").matches
+      ? "双指缩放 · 单指拖动 · 点击空白关闭"
+      : "滚轮缩放 · 拖动查看 · Esc 关闭"
     dialog.append(previewImage, close, toolbar, hint)
     document.body.append(dialog)
     dialog.addEventListener("click", (event) => {
+      if (suppressClick && (event.target === dialog || event.target === previewImage)) {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
       if (event.target === dialog) closePreview()
     })
     dialog.addEventListener(
@@ -137,30 +201,18 @@
       },
       { passive: false },
     )
-    previewImage.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0) return
-      drag = {
-        id: event.pointerId,
-        x: event.clientX,
-        y: event.clientY,
-        startX: offsetX,
-        startY: offsetY,
-      }
-      previewImage.setPointerCapture(event.pointerId)
+    dialog.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || (event.target !== previewImage && event.target !== dialog)) return
+      if (!pointers.size) suppressClick = false
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+      event.target.setPointerCapture(event.pointerId)
+      beginGesture()
       previewImage.style.cursor = "grabbing"
     })
-    previewImage.addEventListener("pointermove", (event) => {
-      if (drag?.id !== event.pointerId) return
-      offsetX = drag.startX + event.clientX - drag.x
-      offsetY = drag.startY + event.clientY - drag.y
-      render()
-    })
-    const endDrag = () => {
-      drag = null
-      render()
-    }
-    previewImage.addEventListener("pointerup", endDrag)
-    previewImage.addEventListener("pointercancel", endDrag)
+    dialog.addEventListener("pointermove", moveGesture)
+    dialog.addEventListener("pointerup", endGesture)
+    dialog.addEventListener("pointercancel", endGesture)
+    dialog.addEventListener("lostpointercapture", endGesture)
     previewImage.addEventListener("dblclick", () => (scale === 1 ? zoom(2) : fit()))
     dialog.addEventListener("keydown", (event) => {
       if (event.key === "+" || event.key === "=") zoom(scale * 1.25)
@@ -179,6 +231,9 @@
     previousFocus = document.activeElement
     previousOverflow = document.documentElement.style.overflow
     fallbackSource = image.currentSrc || image.src
+    pointers.clear()
+    gesture = null
+    suppressClick = false
     previewImage.alt = image.alt
     previewImage.style.transform = "none"
     previewImage.style.width = "auto"

@@ -3,6 +3,7 @@
 import http.cookiejar
 import json
 import pathlib
+import time
 import urllib.error
 import urllib.request
 
@@ -45,18 +46,23 @@ assert request(AUTH + "/")[0] == 200
 status, _, _ = request(AUTH + "/api/firstfactor", {"username": "admin", "password": "invalid-verification-password", "keepMeLoggedIn": False, "targetURL": SITE})
 assert status in (401, 403), "Incorrect password was accepted"
 password = (ROOT / ".quartz/admin-password").read_text().strip()
-status, _, _ = request(AUTH + "/api/firstfactor", {"username": "admin", "password": password, "keepMeLoggedIn": False, "targetURL": SITE})
-assert status == 200, "Login failed"
-status, headers, page = request(SITE + "/")
-assert status == 200 and "个人知识库".encode() in page
-assert "no-store" in headers.get("Cache-Control", "")
-status, _, body = request(SITE + "/static/contentIndex.json")
-index = json.loads(body)
-assert status == 200 and len(index) > 1
-if assets:
-    assert request(SITE + protected[-1])[0] == 200
-print("Correct password grants access to homepage, index and assets")
-assert any(cookie.secure and cookie.has_nonstandard_attr("HttpOnly") for cookie in cookies), "Session cookie must be Secure and HttpOnly"
-assert request(AUTH + "/api/logout", {})[0] == 200
-assert request(SITE + "/static/contentIndex.json")[0] == 302
-print("Logout revokes access; secure session cookie and no-store headers verified")
+for remember in (False, True):
+    status, _, _ = request(AUTH + "/api/firstfactor", {"username": "admin", "password": password, "keepMeLoggedIn": remember, "targetURL": SITE})
+    assert status == 200, "Login failed"
+    session = next(cookie for cookie in cookies if cookie.name == "obsidian_session")
+    assert session.secure and session.has_nonstandard_attr("HttpOnly"), "Session cookie must be Secure and HttpOnly"
+    assert session.expires is not None and abs(session.expires - time.time() - 30 * 24 * 60 * 60) < 120, "Session cookie must expire in 30 days"
+    assert not session.discard, "Login must survive closing the browser"
+    cookies.clear_session_cookies()
+    status, headers, page = request(SITE + "/")
+    assert status == 200 and "个人知识库".encode() in page
+    assert "no-store" in headers.get("Cache-Control", "")
+    status, _, body = request(SITE + "/static/contentIndex.json")
+    index = json.loads(body)
+    assert status == 200 and len(index) > 1
+    if assets:
+        assert request(SITE + protected[-1])[0] == 200
+    print(f"Login (remember={remember}) grants access with a persistent 30-day secure session cookie")
+    assert request(AUTH + "/api/logout", {})[0] == 200
+    assert request(SITE + "/static/contentIndex.json")[0] == 302
+    print("Logout revokes access; no-store headers verified")

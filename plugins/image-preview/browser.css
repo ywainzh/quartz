@@ -18,6 +18,8 @@ dialog.quartz-image-preview {
   max-height: none;
   background: transparent;
   overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: contain;
 }
 dialog.quartz-image-preview[open] {
   display: grid;
@@ -94,4 +96,13 @@ dialog.quartz-image-preview::backdrop {
   color: rgb(255 255 255 / 80%);
   font-size: 12px;
   pointer-events: none;
+}
+
+@media (pointer: coarse) {
+  .quartz-image-preview-toolbar {
+    bottom: calc(40px + env(safe-area-inset-bottom));
+  }
+  .quartz-image-preview-hint {
+    bottom: calc(12px + env(safe-area-inset-bottom));
+  }
 }

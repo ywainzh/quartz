@@ -1,3 +1,310 @@
 @use "./variables.scss" as *;
 
-// put your custom CSS here!
+// A full-width workspace: navigation, a flexible article, and a compact outline.
+:root {
+  --site-toolbar-height: calc(64px + env(safe-area-inset-top, 0px));
+}
+
+html {
+  width: 100%;
+  scroll-padding-top: calc(var(--site-toolbar-height) + 24px);
+}
+
+.page {
+  max-width: none;
+  width: 100%;
+}
+
+.page > #quartz-body {
+  box-sizing: border-box;
+  grid-template-columns: 272px minmax(0, 1fr) 224px;
+  grid-template-rows: auto;
+  grid-template-areas: "grid-sidebar-left grid-center grid-sidebar-right";
+  gap: 32px;
+  padding: calc(var(--site-toolbar-height) + 28px) 28px 40px;
+
+  > .center {
+    grid-area: grid-center;
+    min-width: 0;
+    width: 100%;
+    margin: 0;
+  }
+
+  .page-header {
+    margin: 0;
+  }
+
+  .page-header > header {
+    display: contents;
+    margin: 0;
+  }
+
+  > .sidebar {
+    top: calc(var(--site-toolbar-height) + 20px);
+    height: calc(100dvh - var(--site-toolbar-height) - 40px);
+    padding: 8px 0 16px;
+    min-width: 0;
+  }
+
+  > .sidebar.left {
+    padding-right: 20px;
+    border-right: 1px solid var(--lightgray);
+    gap: 24px;
+  }
+
+  > .sidebar.right {
+    padding-left: 20px;
+    border-left: 1px solid var(--lightgray);
+  }
+
+  .sidebar.left > .flex-component,
+  .sidebar.left .search {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+
+  .search-button {
+    height: 40px;
+    border-radius: 8px;
+    background: var(--highlight);
+  }
+
+  .explorer-content a {
+    font-size: 0.9rem;
+    line-height: 1.65;
+  }
+
+  .explorer-content a.active {
+    background: var(--highlight);
+    border-radius: 4px;
+  }
+
+  .article-title {
+    margin-top: 0;
+    font-size: clamp(1.6rem, 2.3vw, 2.1rem);
+    line-height: 1.4;
+  }
+
+  article {
+    line-height: 1.8;
+  }
+}
+
+.site-toolbar {
+  position: fixed;
+  z-index: 30;
+  inset: 0 0 auto;
+  box-sizing: border-box;
+  height: var(--site-toolbar-height);
+  padding: env(safe-area-inset-top, 0px) max(28px, env(safe-area-inset-right)) 0
+    max(28px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid var(--lightgray);
+  background: var(--light);
+
+  .site-brand {
+    min-width: 0;
+  }
+
+  .page-title {
+    font-size: 1.25rem;
+    white-space: nowrap;
+  }
+
+  .site-actions {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 8px;
+  }
+
+  .darkmode,
+  .readermode,
+  .site-logout {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-sizing: border-box;
+    width: auto;
+    height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 8px;
+    color: var(--darkgray);
+    background: transparent;
+    font: 500 14px var(--bodyFont);
+    cursor: pointer;
+    text-align: center;
+
+    &:hover {
+      background: var(--highlight);
+      color: var(--secondary);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--secondary);
+      outline-offset: 2px;
+    }
+  }
+
+  .darkmode,
+  .readermode {
+    padding-left: 40px;
+
+    svg {
+      left: 12px;
+    }
+  }
+
+  .darkmode::after {
+    content: "主题";
+  }
+
+  .readermode::after {
+    content: "阅读模式";
+  }
+
+  .site-logout {
+    margin-left: 4px;
+    border: 1px solid var(--lightgray);
+  }
+}
+
+:root[reader-mode="on"] {
+  .page > #quartz-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "grid-center";
+
+    > .sidebar {
+      display: none;
+    }
+
+    > .center {
+      max-width: 1040px;
+      justify-self: center;
+    }
+  }
+
+  .site-toolbar .readermode {
+    background: var(--highlight);
+    color: var(--secondary);
+  }
+}
+
+@media (min-width: 801px) and (max-width: 1199px) {
+  .page > #quartz-body {
+    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-areas:
+      "grid-sidebar-left grid-center"
+      "grid-sidebar-left grid-sidebar-right";
+    gap: 24px;
+    padding-left: 20px;
+    padding-right: 20px;
+
+    > .sidebar.right {
+      border: 0;
+      padding: 0;
+      height: auto;
+    }
+  }
+}
+
+@media ($mobile) {
+  :root {
+    --site-toolbar-height: calc(60px + env(safe-area-inset-top, 0px));
+  }
+
+  .site-toolbar {
+    gap: 8px;
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+
+    .page-title {
+      font-size: 1.05rem;
+    }
+
+    .site-actions {
+      gap: 2px;
+    }
+
+    .darkmode,
+    .readermode,
+    .site-logout {
+      width: 44px;
+      padding: 0;
+    }
+
+    .darkmode::after,
+    .readermode::after,
+    .site-logout span {
+      display: none;
+    }
+
+    .site-logout {
+      margin-left: 2px;
+    }
+  }
+
+  .page > #quartz-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "grid-sidebar-left"
+      "grid-center"
+      "grid-sidebar-right";
+    gap: 20px;
+    padding: calc(var(--site-toolbar-height) + 12px) 16px 28px;
+
+    > .sidebar.left:has(.explorer) {
+      top: var(--site-toolbar-height);
+      z-index: 21;
+      gap: 12px;
+      height: auto;
+      padding: 8px 0;
+      border: 0;
+      background: var(--light);
+    }
+
+    > .sidebar.left > .flex-component {
+      flex: 1;
+    }
+
+    .mobile-explorer {
+      min-width: 44px;
+      min-height: 44px;
+      justify-content: center;
+    }
+
+    .explorer .explorer-content {
+      padding-top: calc(var(--site-toolbar-height) + 64px);
+    }
+
+    > .sidebar.right {
+      padding: 0;
+      height: auto;
+      border: 0;
+    }
+
+    .article-title {
+      font-size: 1.65rem;
+    }
+  }
+}
+
+@media ($mobile) {
+  .page > #quartz-body.lock-scroll > .center {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page .explorer *,
+  .page .sidebar {
+    transition: none;
+  }
+}

@@ -1,9 +1,8 @@
 import { loadQuartzConfig, loadQuartzLayout } from "./quartz/plugins/loader/config-loader"
 import { ImagePreview } from "./plugins/image-preview"
 import path from "node:path"
-import { h } from "preact"
 import { componentRegistry } from "./quartz/components/registry"
-import type { QuartzComponent } from "./quartz/components/types"
+import SiteToolbar from "./quartz/components/SiteToolbar"
 import { normalizeResource } from "./quartz/util/resources"
 
 const config = await loadQuartzConfig()
@@ -77,33 +76,10 @@ for (const plugin of [...config.plugins.transformers, ...config.plugins.emitters
     return { ...resources, js, assets }
   }
 }
-const PrivateFooter: QuartzComponent = ({ displayClass }) =>
-  h("footer", { class: displayClass ?? "" }, [
-    h("ul", null, [
-      h("li", null, [h("a", { href: "https://auth.obsidian.0222999.xyz/logout" }, "退出登录")]),
-    ]),
-  ])
-PrivateFooter.displayName = "Footer"
-PrivateFooter.css = `
-footer {
-  text-align: left;
-  margin-bottom: 4rem;
-  opacity: 0.85;
-}
-footer ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: row;
-  gap: 1rem;
-}
-`
-
 export default config
 export const layout = await loadQuartzLayout({
   defaults: {
-    footer: [PrivateFooter],
+    footer: [],
   },
 })
 for (const component of componentRegistry.getAllComponents()) {
@@ -117,3 +93,4 @@ for (const component of componentRegistry.getAllComponents()) {
     return script
   })
 }
+layout.defaults.header = [SiteToolbar(layout.defaults.header ?? [])]
