@@ -1,8 +1,10 @@
 @use "./variables.scss" as *;
 
-// A full-width workspace: navigation, a flexible article, and a compact outline.
+// Full-width navigation surrounds a centered reading column with breathing room.
 :root {
   --site-toolbar-height: calc(64px + env(safe-area-inset-top, 0px));
+  --site-reading-width: 760px;
+  --site-reading-gutter: 48px;
 }
 
 html {
@@ -25,8 +27,12 @@ html {
 
   > .center {
     grid-area: grid-center;
+    box-sizing: border-box;
     min-width: 0;
     width: 100%;
+    max-width: calc(var(--site-reading-width) + 2 * var(--site-reading-gutter));
+    padding-inline: var(--site-reading-gutter);
+    justify-self: center;
     margin: 0;
   }
 
@@ -184,11 +190,6 @@ html {
     > .sidebar {
       display: none;
     }
-
-    > .center {
-      max-width: 1040px;
-      justify-self: center;
-    }
   }
 
   .site-toolbar .readermode {
@@ -198,6 +199,10 @@ html {
 }
 
 @media (min-width: 801px) and (max-width: 1199px) {
+  :root {
+    --site-reading-gutter: 24px;
+  }
+
   .page > #quartz-body {
     grid-template-columns: 232px minmax(0, 1fr);
     grid-template-areas:
@@ -218,6 +223,7 @@ html {
 @media ($mobile) {
   :root {
     --site-toolbar-height: calc(60px + env(safe-area-inset-top, 0px));
+    --site-reading-gutter: 0px;
   }
 
   .site-toolbar {
