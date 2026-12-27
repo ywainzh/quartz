@@ -200,8 +200,9 @@ const fontMime: Record<string, string> = {
   woff2: "woff2",
   opentype: "otf",
 }
+// Keep numbered CJK subsets (e.g. font.4.woff2) distinct when self-hosting.
 const fontUrlPattern =
-  /url\((https:\/\/fonts.gstatic.com\/.+(?:\/|(?:kit=))(.+?)[.&].+?)\)\sformat\('(\w+?)'\);/g
+  /url\((https:\/\/fonts.gstatic.com\/.+(?:\/|(?:kit=))(.+)[.&].+?)\)\sformat\('(\w+?)'\);/g
 
 /** Rewrite Google Fonts URLs to files next to the stylesheet (works under any base path). */
 export function processGoogleFonts(stylesheet: string) {

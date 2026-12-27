@@ -19,11 +19,18 @@ configuration:
     - "**/*.pem"
     - "**/*.key"
   fonts:
-    fontOrigin: local
-    header: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif'
-    body: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif'
-    code: '"Cascadia Code", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace'
-    interface: '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif'
+    fontOrigin: selfHosted
+    header:
+      name: Inter
+      weights: [400, 500, 600, 700]
+    body:
+      name: Noto Sans SC
+      weights: [400, 500, 600, 700]
+      includeItalic: false
+    code:
+      name: JetBrains Mono
+      weights: [400, 600]
+    interface: Inter
   contentIndex:
     enableSiteMap: false
     enableRSS: false
