@@ -81,11 +81,9 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Verify private package
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          visibility=$(gh api /user/packages/container/quartz-notes --jq .visibility)
-          test "$visibility" = private
+          status=$(curl -s -o /dev/null -w '%{http_code}' 'https://ghcr.io/token?service=ghcr.io&scope=repository:ywainzh/quartz-notes:pull')
+          test "$status" = 401 || test "$status" = 403
           echo 'Private application package confirmed'
       - name: Deploy image digest and check production
         if: (github.event_name == 'push' && vars.QUARTZ_DEPLOY_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.deploy)
