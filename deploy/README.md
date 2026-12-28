@@ -1,6 +1,6 @@
 # 私人知识库部署与维护
 
-新增的 Go 登录与限时分享部署方案见 [backend/README.md](../backend/README.md)，当前待整批统一发版。首次切换使用 install-backend.sh 和 nginx-go.conf；下文 Authelia/Redis 方案记录现有线上部署，供切换前维护和回滚使用。
+版本 0.01 的镜像发布、安装和回滚以 [DEPLOYMENT.md](DEPLOYMENT.md) 为准，后端接口见 [backend/README.md](../backend/README.md)。下文 Authelia/Redis 和 tar 上传方式保留为迁移前历史资料，不再作为新版安装入口。
 
 知识库：`https://obsidian.0222999.xyz`。登录入口：`https://auth.obsidian.0222999.xyz`。
 
