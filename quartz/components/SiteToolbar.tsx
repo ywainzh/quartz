@@ -1,5 +1,6 @@
 import { concatenateResources } from "../util/resources"
 import type { QuartzComponent, QuartzComponentProps } from "./types"
+import Share from "./Share"
 // @ts-ignore
 import sidebarControls from "./scripts/sidebarControls.inline"
 // @ts-ignore
@@ -31,11 +32,8 @@ export default function SiteToolbar(components: QuartzComponent[]): QuartzCompon
         {actions.map((Action) => (
           <Action {...props} />
         ))}
-        <a
-          class="site-logout"
-          href="https://auth.obsidian.0222999.xyz/logout"
-          aria-label="退出登录"
-        >
+        <Share {...props} />
+        <a class="site-logout" href="/login" aria-label="退出登录">
           <svg
             viewBox="0 0 24 24"
             width="20"
@@ -54,7 +52,7 @@ export default function SiteToolbar(components: QuartzComponent[]): QuartzCompon
     </div>
   )
   Toolbar.displayName = "SiteToolbar"
-  Toolbar.css = concatenateResources(...components.map((component) => component.css))
+  Toolbar.css = concatenateResources(...components.map((component) => component.css), Share.css)
   Toolbar.beforeDOMLoaded = concatenateResources(
     ...components.map((component) => component.beforeDOMLoaded),
   )
@@ -63,6 +61,7 @@ export default function SiteToolbar(components: QuartzComponent[]): QuartzCompon
     sidebarControls,
     mobileSearch,
     mobileToc,
+    Share.afterDOMLoaded,
     `;(() => {
       if (window.quartzToolbarInstalled) return
       window.quartzToolbarInstalled = true

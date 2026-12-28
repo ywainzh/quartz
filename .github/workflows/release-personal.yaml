@@ -1,0 +1,41 @@
+name: Release personal knowledge base
+on:
+  push:
+    tags: ["v0.*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - name: Test backend
+        working-directory: backend
+        run: |
+          go test -race ./...
+          go vet ./...
+      - name: Compile and package
+        run: |
+          version=$(cat VERSION)
+          mkdir -p release/package/deploy
+          cd backend
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=$version -X main.commit=$GITHUB_SHA" -o ../release/package/quartz-backend .
+          cd ..
+          cp deploy/compose.app.yaml deploy/nginx-container.conf deploy/deploy-container.sh deploy/Dockerfile.release release/package/deploy/
+          cp deploy/CONTAINER_PLAN.md release/package/DEPLOYMENT.md
+          printf '%s\n' "$version" > release/package/VERSION
+          tar -czf "release/quartz-v${version}-linux-amd64.tar.gz" -C release/package .
+          cd release
+          sha256sum *.tar.gz > SHA256SUMS
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(cat VERSION)"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --notes-file deploy/RELEASE_NOTES.md
+          gh release upload "$tag" release/*.tar.gz release/SHA256SUMS --clobber

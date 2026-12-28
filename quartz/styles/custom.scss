@@ -267,6 +267,7 @@ table {
   .darkmode,
   .readermode,
   .site-search,
+  .site-share,
   .site-logout {
     position: relative;
     display: inline-flex;
@@ -316,6 +317,10 @@ table {
     &:focus-visible::after {
       opacity: 1;
       visibility: visible;
+    }
+
+    &.site-share::after {
+      content: attr(data-tooltip);
     }
 
     @media (hover: hover) {

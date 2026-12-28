@@ -1,0 +1,26 @@
+[Unit]
+Description=Quartz login and sharing
+After=network.target
+
+[Service]
+Type=simple
+User=quartz-backend
+Group=quartz-backend
+ExecStart=/opt/quartz-backend/bin/quartz-backend --listen 127.0.0.1:8090 --site /srv/quartz/current --data /var/lib/quartz-backend --origin https://obsidian.0222999.xyz
+Restart=on-failure
+RestartSec=3
+Environment=GOMEMLIMIT=96MiB
+Environment=GOGC=75
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/quartz-backend
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+MemoryMax=192M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

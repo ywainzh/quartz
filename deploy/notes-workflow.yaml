@@ -1,41 +1,54 @@
-# Install this file in the PRIVATE notes repository as .github/workflows/quartz-aliyun.yml.
-name: Publish private Quartz knowledge base
+name: Build and deploy private knowledge base
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - ".obsidian/**"
-      - "AGENTS.md"
-      - "agent.md"
+    paths-ignore: [".obsidian/**", "AGENTS.md", "agent.md"]
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy the verified image to the server
+        type: boolean
+        default: true
 permissions:
   contents: read
+  packages: write
 concurrency:
   group: quartz-production
   cancel-in-progress: false
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
-      - name: Checkout private notes
-        uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v4
         with:
           path: vault
           fetch-depth: 0
-      - name: Checkout Quartz
-        uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v4
         with:
           repository: ywainzh/quartz
           ref: v5
           path: quartz
           fetch-depth: 0
-      - uses: actions/setup-node@v7.2.0
+      - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: quartz/package-lock.json
-      - name: Install and build
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: quartz/backend/go.mod
+          cache-dependency-path: quartz/backend/go.sum
+      - name: Test and compile backend
+        working-directory: quartz/backend
+        run: |
+          go test -race ./...
+          go vet ./...
+          mkdir -p ../image
+          version=$(cat ../VERSION)
+          commit=$(git rev-parse HEAD)
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=$version -X main.commit=$commit" -o ../image/quartz-backend .
+      - name: Build and verify private notes
         working-directory: quartz
         env:
           OBSIDIAN_VAULT_PATH: ../vault
@@ -44,33 +57,47 @@ jobs:
           npx quartz plugin install
           npm run site:build
           npm run site:check
-      - name: Check freshness and upload
+          notes_sha=$(git -C ../vault rev-parse HEAD)
+          quartz_sha=$(git rev-parse HEAD)
+          printf '{"version":"%s","notesCommit":"%s","quartzCommit":"%s","runId":"%s"}\n' "$(cat VERSION)" "$notes_sha" "$quartz_sha" "$GITHUB_RUN_ID" > public/release.json
+          cp -a public image/site
+          cp deploy/Dockerfile.release image/Dockerfile
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push private application image
+        id: image
+        uses: docker/build-push-action@v6
+        with:
+          context: quartz/image
+          push: true
+          tags: ghcr.io/ywainzh/quartz-notes:run-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/ywainzh/obsidian-vault
+            org.opencontainers.image.version=0.01
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Deploy image digest and check production
+        if: (github.event_name == 'push' && vars.QUARTZ_DEPLOY_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.deploy)
         env:
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
           DEPLOY_KEY: ${{ secrets.ALIYUN_DEPLOY_KEY }}
           KNOWN_HOSTS: ${{ secrets.ALIYUN_KNOWN_HOSTS }}
           DEPLOY_HOST: ${{ secrets.ALIYUN_HOST }}
-        shell: bash
         run: |
           set -euo pipefail
           latest=$(git -C vault ls-remote origin refs/heads/main | cut -f1)
-          notes_sha=$(git -C vault rev-parse HEAD)
-          if [[ "$latest" != "$notes_sha" ]]; then
-            echo 'Skipping outdated notes build'
-            exit 0
-          fi
-          quartz_sha=$(git -C quartz rev-parse HEAD)
-          release_id="${notes_sha:0:12}-${quartz_sha:0:12}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          current=$(git -C vault rev-parse HEAD)
+          if [[ "$latest" != "$current" ]]; then echo 'Skipping outdated notes image'; exit 0; fi
           key_dir="$RUNNER_TEMP/quartz-ssh"
           mkdir -p "$key_dir"
           printf '%s\n' "$DEPLOY_KEY" > "$key_dir/key"
           printf '%s\n' "$KNOWN_HOSTS" > "$key_dir/known_hosts"
           chmod 600 "$key_dir/key" "$key_dir/known_hosts"
           trap 'rm -f "$key_dir/key"' EXIT
-          printf '{"notesCommit":"%s","quartzCommit":"%s","runId":"%s"}\n' "$notes_sha" "$quartz_sha" "$GITHUB_RUN_ID" > quartz/public/release.json
-          tar -czf "$RUNNER_TEMP/quartz-site.tgz" -C quartz/public .
-          ssh_options=(-i "$key_dir/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$key_dir/known_hosts")
-          ssh "${ssh_options[@]}" "quartz-deploy@$DEPLOY_HOST" "mkdir -p /srv/quartz/releases/$release_id"
-          scp "${ssh_options[@]}" "$RUNNER_TEMP/quartz-site.tgz" "quartz-deploy@$DEPLOY_HOST:/srv/quartz/releases/$release_id/site.tgz"
-          ssh "${ssh_options[@]}" "quartz-deploy@$DEPLOY_HOST" "tar -xzf /srv/quartz/releases/$release_id/site.tgz -C /srv/quartz/releases/$release_id && rm /srv/quartz/releases/$release_id/site.tgz && quartz-activate-release $release_id"
+          ssh -i "$key_dir/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$key_dir/known_hosts" "quartz-deploy@$DEPLOY_HOST" "sudo /usr/local/bin/quartz-deploy-container ghcr.io/ywainzh/quartz-notes@$IMAGE_DIGEST"
           test "$(curl -s -o /dev/null -w '%{http_code}' https://obsidian.0222999.xyz/static/contentIndex.json)" = 302
-          test "$(curl -s -o /dev/null -w '%{http_code}' https://auth.obsidian.0222999.xyz/api/health)" = 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' https://obsidian.0222999.xyz/healthz)" = 200
