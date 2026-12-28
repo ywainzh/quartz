@@ -9,10 +9,14 @@ flock -w 180 9
 previous=$(cat image.current 2>/dev/null || true)
 [[ -f deploy-enabled ]] || { echo 'Production switch is not enabled yet' >&2; exit 1; }
 if IFS= read -r registry_token && [[ -n "$registry_token" ]]; then
+    registry_config=$(mktemp -d /run/quartz-registry.XXXXXX)
+    chmod 0700 "$registry_config"
+    export DOCKER_CONFIG="$registry_config"
+    trap 'rm -rf "$registry_config"' EXIT
     printf '%s' "$registry_token" | docker login ghcr.io -u ywainzh --password-stdin >/dev/null
     unset registry_token
 fi
-docker pull "$image"
+if ! docker image inspect "$image" >/dev/null 2>&1; then docker pull "$image"; fi
 if [[ ! -f /var/lib/quartz-backend/quartz.sqlite ]]; then
     [[ -s /root/quartz-bootstrap/admin-password ]] || { echo 'Protected administrator password is missing' >&2; exit 1; }
     docker run --rm -i --read-only --cap-drop=ALL --security-opt no-new-privileges \
@@ -45,8 +49,14 @@ if [[ ! -f migrated ]]; then
     systemctl reload nginx
     touch migrated
 fi
-if [[ "$(curl -s -o /dev/null -w '%{http_code}' https://obsidian.0222999.xyz/healthz)" != 200 ||
-      "$(curl -s -o /dev/null -w '%{http_code}' https://obsidian.0222999.xyz/static/contentIndex.json)" != 302 ]]; then
+verified=false
+for attempt in $(seq 1 15); do
+    health=$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' https://obsidian.0222999.xyz/healthz)
+    protected=$(curl -s --max-time 10 -o /dev/null -w '%{http_code}' https://obsidian.0222999.xyz/static/contentIndex.json)
+    if [[ "$health" == 200 && "$protected" == 302 ]]; then verified=true; break; fi
+    sleep 2
+done
+if [[ "$verified" != true ]]; then
     if [[ -n "$previous" ]]; then
         export QUARTZ_IMAGE="$previous"
         docker compose -f compose.yaml up -d
@@ -55,7 +65,7 @@ if [[ "$(curl -s -o /dev/null -w '%{http_code}' https://obsidian.0222999.xyz/hea
         nginx -t && systemctl reload nginx
         rm -f migrated
     fi
-    echo 'Production checks failed; restored previous configuration' >&2
+    echo "Production checks failed (health=$health, index=$protected); restored previous configuration" >&2
     exit 1
 fi
 printf '%s\n' "$previous" > image.previous

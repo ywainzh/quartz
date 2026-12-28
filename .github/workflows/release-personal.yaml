@@ -5,6 +5,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: personal-release
+  cancel-in-progress: false
 jobs:
   release:
     runs-on: ubuntu-latest
