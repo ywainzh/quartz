@@ -26,7 +26,7 @@ jobs:
           cd backend
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=$version -X main.commit=$GITHUB_SHA" -o ../release/package/quartz-backend .
           cd ..
-          cp deploy/compose.app.yaml deploy/nginx-container.conf deploy/deploy-container.sh deploy/Dockerfile.release release/package/deploy/
+          cp deploy/compose.app.yaml deploy/nginx-container.conf deploy/deploy-container.sh deploy/install-container.sh deploy/Dockerfile.release release/package/deploy/
           cp deploy/CONTAINER_PLAN.md release/package/DEPLOYMENT.md
           printf '%s\n' "$version" > release/package/VERSION
           tar -czf "release/quartz-v${version}-linux-amd64.tar.gz" -C release/package .
