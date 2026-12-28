@@ -80,6 +80,13 @@ jobs:
             org.opencontainers.image.version=0.01
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Verify private package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          visibility=$(gh api /user/packages/container/quartz-notes --jq .visibility)
+          test "$visibility" = private
+          echo 'Private application package confirmed'
       - name: Deploy image digest and check production
         if: (github.event_name == 'push' && vars.QUARTZ_DEPLOY_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.deploy)
         env:
@@ -87,6 +94,7 @@ jobs:
           DEPLOY_KEY: ${{ secrets.ALIYUN_DEPLOY_KEY }}
           KNOWN_HOSTS: ${{ secrets.ALIYUN_KNOWN_HOSTS }}
           DEPLOY_HOST: ${{ secrets.ALIYUN_HOST }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           latest=$(git -C vault ls-remote origin refs/heads/main | cut -f1)
@@ -98,6 +106,6 @@ jobs:
           printf '%s\n' "$KNOWN_HOSTS" > "$key_dir/known_hosts"
           chmod 600 "$key_dir/key" "$key_dir/known_hosts"
           trap 'rm -f "$key_dir/key"' EXIT
-          ssh -i "$key_dir/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$key_dir/known_hosts" "quartz-deploy@$DEPLOY_HOST" "sudo /usr/local/bin/quartz-deploy-container ghcr.io/ywainzh/quartz-notes@$IMAGE_DIGEST"
+          printf '%s\n' "$REGISTRY_TOKEN" | ssh -i "$key_dir/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$key_dir/known_hosts" "quartz-deploy@$DEPLOY_HOST" "sudo /usr/local/bin/quartz-deploy-container ghcr.io/ywainzh/quartz-notes@$IMAGE_DIGEST"
           test "$(curl -s -o /dev/null -w '%{http_code}' https://obsidian.0222999.xyz/static/contentIndex.json)" = 302
           test "$(curl -s -o /dev/null -w '%{http_code}' https://obsidian.0222999.xyz/healthz)" = 200

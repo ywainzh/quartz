@@ -8,7 +8,16 @@ exec 9>/opt/quartz-app/deploy.lock
 flock -w 180 9
 previous=$(cat image.current 2>/dev/null || true)
 [[ -f deploy-enabled ]] || { echo 'Production switch is not enabled yet' >&2; exit 1; }
+if IFS= read -r registry_token && [[ -n "$registry_token" ]]; then
+    printf '%s' "$registry_token" | docker login ghcr.io -u ywainzh --password-stdin >/dev/null
+    unset registry_token
+fi
 docker pull "$image"
+if [[ ! -f /var/lib/quartz-backend/quartz.sqlite ]]; then
+    [[ -s /root/quartz-bootstrap/admin-password ]] || { echo 'Protected administrator password is missing' >&2; exit 1; }
+    docker run --rm -i --read-only --cap-drop=ALL --security-opt no-new-privileges \
+        -v /var/lib/quartz-backend:/data "$image" --set-password --data /data < /root/quartz-bootstrap/admin-password
+fi
 export QUARTZ_IMAGE="$image"
 docker compose -f compose.yaml up -d --remove-orphans
 healthy=false
@@ -23,6 +32,30 @@ if [[ "$healthy" != true ]]; then
         docker compose -f compose.yaml up -d
     fi
     echo 'Health verification failed; restored previous image when available' >&2
+    exit 1
+fi
+if [[ ! -f migrated ]]; then
+    [[ -s nginx-container.conf ]] || { echo 'Prepared proxy configuration is missing' >&2; exit 1; }
+    cp -a /etc/nginx/sites-available/quartz-private.conf nginx-before-container.conf
+    install -m 0644 nginx-container.conf /etc/nginx/sites-available/quartz-private.conf
+    if ! nginx -t; then
+        cp -a nginx-before-container.conf /etc/nginx/sites-available/quartz-private.conf
+        exit 1
+    fi
+    systemctl reload nginx
+    touch migrated
+fi
+if [[ "$(curl -s -o /dev/null -w '%{http_code}' https://obsidian.0222999.xyz/healthz)" != 200 ||
+      "$(curl -s -o /dev/null -w '%{http_code}' https://obsidian.0222999.xyz/static/contentIndex.json)" != 302 ]]; then
+    if [[ -n "$previous" ]]; then
+        export QUARTZ_IMAGE="$previous"
+        docker compose -f compose.yaml up -d
+    else
+        cp -a nginx-before-container.conf /etc/nginx/sites-available/quartz-private.conf
+        nginx -t && systemctl reload nginx
+        rm -f migrated
+    fi
+    echo 'Production checks failed; restored previous configuration' >&2
     exit 1
 fi
 printf '%s\n' "$previous" > image.previous
