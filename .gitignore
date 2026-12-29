@@ -18,3 +18,4 @@ backend/data/
 backend/quartz-backend*
 image/
 release/
+deploy/__pycache__/

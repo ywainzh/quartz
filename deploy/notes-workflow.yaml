@@ -77,7 +77,7 @@ jobs:
           tags: ghcr.io/ywainzh/quartz-notes:run-${{ github.run_id }}-${{ github.run_attempt }}
           labels: |
             org.opencontainers.image.source=https://github.com/ywainzh/obsidian-vault
-            org.opencontainers.image.version=0.01
+            org.opencontainers.image.version=0.02
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Verify private package

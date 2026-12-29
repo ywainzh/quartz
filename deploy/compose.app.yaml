@@ -5,6 +5,20 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8090:8090"
+    command:
+      [
+        "--container",
+        "--listen",
+        "0.0.0.0:8090",
+        "--site",
+        "/app/site",
+        "--data",
+        "/data",
+        "--origin",
+        "https://obsidian.0222999.xyz",
+        "--trusted-proxies",
+        "172.28.250.1/32,127.0.0.1/32,::1/128",
+      ]
     volumes:
       - /var/lib/quartz-backend:/data
     read_only: true
@@ -21,3 +35,10 @@ services:
       options:
         max-size: "5m"
         max-file: "3"
+    networks: [quartz-private]
+networks:
+  quartz-private:
+    ipam:
+      config:
+        - subnet: 172.28.250.0/28
+          gateway: 172.28.250.1

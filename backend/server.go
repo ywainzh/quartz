@@ -9,37 +9,32 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"io"
 	"mime"
-	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 )
 
 //go:embed web/*
 var web embed.FS
 
-type attempt struct {
-	count int
-	until time.Time
-}
 type App struct {
-	trustProxy   bool
-	store        *Store
-	site, origin string
-	dev          bool
-	now          func() time.Time
-	mu           sync.Mutex
-	attempts     map[string]attempt
-	loginSlots   chan struct{}
+	trustedProxies []netip.Prefix
+	requireMFA     bool
+	store          *Store
+	site, origin   string
+	dev            bool
+	now            func() time.Time
+	loginSlots     chan struct{}
 }
 
 func newApp(s *Store, site, origin string, dev bool) *App {
-	return &App{store: s, site: site, origin: strings.TrimRight(origin, "/"), dev: dev, now: time.Now, attempts: map[string]attempt{}, loginSlots: make(chan struct{}, 2)}
+	proxies, _ := parseProxyPrefixes("127.0.0.1/32,::1/128")
+	return &App{store: s, site: site, origin: strings.TrimRight(origin, "/"), dev: dev, now: time.Now, loginSlots: make(chan struct{}, 2), trustedProxies: proxies}
 }
 func (a *App) cookieName() string {
 	if a.dev {
@@ -48,6 +43,12 @@ func (a *App) cookieName() string {
 	return "__Host-quartz_session"
 }
 func (a *App) authenticated(r *http.Request) bool {
+	if a.requireMFA {
+		enabled, err := a.store.mfaEnabled()
+		if err != nil || !enabled {
+			return false
+		}
+	}
 	c, err := r.Cookie(a.cookieName())
 	return err == nil && len(c.Value) == 43 && a.store.session(c.Value, a.now().Unix())
 }
@@ -59,6 +60,8 @@ func (a *App) routes() http.Handler {
 	})
 	mux.HandleFunc("GET /login", a.loginPage)
 	mux.HandleFunc("POST /api/auth/login", a.login)
+	mux.HandleFunc("POST /api/auth/totp", a.verifyMFA)
+	mux.HandleFunc("POST /api/auth/totp/setup", a.mfaSetup)
 	mux.HandleFunc("POST /api/auth/logout", a.logout)
 	mux.HandleFunc("GET /api/auth/session", func(w http.ResponseWriter, r *http.Request) {
 		if !a.authenticated(r) {
@@ -81,7 +84,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /s/{token}/a/{asset}", a.sharedAsset)
 	mux.HandleFunc("GET /_quartz/{file}", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("file")
-		if name != "web.css" && name != "web.js" {
+		if name != "web.css" && name != "web.js" && name != "icon.png" {
 			http.NotFound(w, r)
 			return
 		}
@@ -91,6 +94,9 @@ func (a *App) routes() http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", mime.TypeByExtension(path.Ext(name)))
+		if name == "icon.png" {
+			w.Header().Set("Content-Type", "image/png")
+		}
 		w.Write(b)
 	})
 	{
@@ -146,6 +152,9 @@ func (a *App) routes() http.Handler {
 		if !strings.HasPrefix(r.URL.Path, "/s/") && !strings.HasPrefix(r.URL.Path, "/_quartz/") && !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/internal/") && r.URL.Path != "/login" {
 			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; media-src 'self' https:; font-src 'self'; connect-src 'self'; object-src 'self'; frame-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
 		} // Private Quartz pages need their inline bootstrap; public share pages remain strict.
+		if !a.securityCheck(w, r) {
+			return
+		}
 		mux.ServeHTTP(w, r)
 	})
 }
@@ -183,38 +192,8 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	}
 	return true
 }
-func (a *App) rateAllowed(r *http.Request) bool {
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	// Production only listens on loopback; Nginx overwrites X-Real-IP.
-	if (net.ParseIP(ip).IsLoopback() || a.trustProxy) && !a.dev && net.ParseIP(r.Header.Get("X-Real-IP")) != nil {
-		ip = r.Header.Get("X-Real-IP")
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	now := a.now()
-	for k, v := range a.attempts {
-		if !v.until.After(now) {
-			delete(a.attempts, k)
-		}
-	}
-	x := a.attempts[ip]
-	if x.until.IsZero() {
-		if len(a.attempts) >= 256 {
-			return false
-		}
-		x.until = now.Add(10 * time.Minute)
-	}
-	x.count++
-	a.attempts[ip] = x
-	return x.count <= 5
-}
 func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	if !a.mutation(w, r) {
-		return
-	}
-	if !a.rateAllowed(r) {
-		w.Header().Set("Retry-After", "600")
-		fail(w, 429, "尝试过多，请稍后再试")
 		return
 	}
 	var input struct {
@@ -226,7 +205,7 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(input.Password) > 72 {
-		fail(w, 401, "账号或密码不正确")
+		a.failedLogin(w, r, false)
 		return
 	}
 	select {
@@ -243,16 +222,22 @@ func (a *App) login(w http.ResponseWriter, r *http.Request) {
 	}
 	passwordOK := bcrypt.CompareHashAndPassword([]byte(hash), []byte(input.Password)) == nil
 	if !passwordOK || subtle.ConstantTimeCompare([]byte(input.Username), []byte("admin")) != 1 {
-		fail(w, 401, "账号或密码不正确")
+		a.failedLogin(w, r, false)
 		return
 	}
-	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if (net.ParseIP(ip).IsLoopback() || a.trustProxy) && !a.dev && net.ParseIP(r.Header.Get("X-Real-IP")) != nil {
-		ip = r.Header.Get("X-Real-IP")
+	enabled, err := a.store.mfaEnabled()
+	if err != nil {
+		fail(w, 503, "登录暂不可用")
+		return
 	}
-	a.mu.Lock()
-	delete(a.attempts, ip)
-	a.mu.Unlock()
+	if a.requireMFA || enabled {
+		a.beginMFA(w, r, input.Remember)
+		return
+	}
+	if err = a.store.clearLoginFailures(a.clientIP(r)); err != nil {
+		fail(w, 503, "登录暂不可用")
+		return
+	}
 	token := randomToken()
 	expires := a.now().Add(30 * 24 * time.Hour)
 	if err := a.store.addSession(token, expires.Unix()); err != nil {

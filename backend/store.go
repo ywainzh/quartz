@@ -16,9 +16,10 @@ import (
 )
 
 type Store struct {
-	db  *sql.DB
-	key []byte
-	mu  sync.Mutex
+	db     *sql.DB
+	key    []byte
+	mfaKey []byte
+	mu     sync.Mutex
 }
 type Share struct {
 	ID      string
@@ -58,7 +59,15 @@ func openStore(dir string) (*Store, error) {
  CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS sessions (digest TEXT PRIMARY KEY, expires INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, slug TEXT NOT NULL UNIQUE, days INTEGER NOT NULL, expires INTEGER NOT NULL, created INTEGER NOT NULL);
- PRAGMA user_version=1;`)
+ CREATE TABLE IF NOT EXISTS ip_security(ip TEXT PRIMARY KEY, failure_start INTEGER NOT NULL DEFAULT 0, failures INTEGER NOT NULL DEFAULT 0, totp_start INTEGER NOT NULL DEFAULT 0, totp_errors INTEGER NOT NULL DEFAULT 0, banned_until INTEGER NOT NULL DEFAULT 0, permanent INTEGER NOT NULL DEFAULT 0);
+ CREATE TABLE IF NOT EXISTS ban_events(ip TEXT NOT NULL,happened_at INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS ban_ip_time ON ban_events(ip,happened_at);
+ CREATE TABLE IF NOT EXISTS request_events(ip TEXT NOT NULL,kind TEXT NOT NULL,happened_at INTEGER NOT NULL);
+ CREATE INDEX IF NOT EXISTS request_ip_kind_time ON request_events(ip,kind,happened_at);
+ CREATE TABLE IF NOT EXISTS mfa_challenges(digest TEXT PRIMARY KEY,ip TEXT NOT NULL,remember INTEGER NOT NULL,enrollment INTEGER NOT NULL,secret TEXT NOT NULL,expires INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS totp_recovery(digest TEXT PRIMARY KEY);
+ CREATE TABLE IF NOT EXISTS share_views(id TEXT PRIMARY KEY,views INTEGER NOT NULL DEFAULT 0);
+ PRAGMA user_version=2;`)
 	if err != nil {
 		db.Close()
 		return nil, err
@@ -67,7 +76,12 @@ func openStore(dir string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db: db, key: key}, nil
+	mfaKey, err := loadMFAKey(dir)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return &Store{db: db, key: key, mfaKey: mfaKey}, nil
 }
 func randomToken() string {
 	b := make([]byte, 32)
@@ -83,6 +97,8 @@ func (s *Store) password() (string, error) {
 	return value, err
 }
 func (s *Store) setPassword(hash string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -92,6 +108,9 @@ func (s *Store) setPassword(hash string) error {
 		return err
 	}
 	if _, err = tx.Exec("DELETE FROM sessions"); err != nil {
+		return err
+	}
+	if _, err = tx.Exec("DELETE FROM mfa_challenges"); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -109,7 +128,7 @@ func (s *Store) removeSession(token string) error {
 	return err
 }
 func (s *Store) cleanup(now int64) error {
-	_, err := s.db.Exec("DELETE FROM sessions WHERE expires<=?", now)
+	_, err := s.db.Exec("DELETE FROM sessions WHERE expires<=?;DELETE FROM mfa_challenges WHERE expires<=?;DELETE FROM request_events WHERE happened_at<=?;DELETE FROM ban_events WHERE happened_at<=?;DELETE FROM ip_security WHERE permanent=0 AND banned_until<=? AND failure_start<=? AND totp_start<=? AND ip NOT IN (SELECT ip FROM ban_events);DELETE FROM share_views WHERE id NOT IN (SELECT id FROM shares);", now, now, now-60, now-strikeWindow, now, now-failureWindow, now-failureWindow)
 	return err
 }
 func scanShare(row *sql.Row) (Share, error) {

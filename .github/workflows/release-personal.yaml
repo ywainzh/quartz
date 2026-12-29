@@ -31,6 +31,8 @@ jobs:
           cd ..
           cp deploy/compose.app.yaml deploy/nginx-container.conf deploy/deploy-container.sh deploy/install-container.sh deploy/Dockerfile.release release/package/deploy/
           cp deploy/DEPLOYMENT.md release/package/DEPLOYMENT.md
+          cp deploy/SECURITY.md release/package/SECURITY.md
+          cp deploy/configure-security.py release/package/deploy/
           printf '%s\n' "$version" > release/package/VERSION
           tar -czf "release/quartz-v${version}-linux-amd64.tar.gz" -C release/package .
           cd release

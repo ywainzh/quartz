@@ -119,13 +119,13 @@ func TestLoginCSRFAndRateLimit(t *testing.T) {
 			t.Fatal("cross-site login accepted")
 		}
 	}
-	for i := 0; i < 5; i++ {
+	for i := 0; i < 4; i++ {
 		call(h, "POST", "/api/auth/login", `{"username":"admin","password":"wrong"}`, "", a.origin)
 	}
 	if call(h, "POST", "/api/auth/login", body, "", a.origin).Code != 429 {
 		t.Fatal("rate limit missing")
 	}
-	a.now = func() time.Time { return time.Unix(1800000601, 0) }
+	a.now = func() time.Time { return time.Unix(1800007201, 0) }
 	if call(h, "POST", "/api/auth/login", body, "", a.origin).Code != 200 {
 		t.Fatal("rate limit did not recover")
 	}

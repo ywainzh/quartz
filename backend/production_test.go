@@ -1,7 +1,6 @@
 package main
 
 import (
-	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -22,24 +21,6 @@ func TestProductionStaticRoutesStayPrivate(t *testing.T) {
 		if call(h, "GET", uri, "", owner(t, a), "").Code != 404 {
 			t.Fatal("unknown API route rendered private content")
 		}
-	}
-}
-func TestProxyRateLimitIdentity(t *testing.T) {
-	a, _ := fixture(t)
-	a.trustProxy = true
-	for i := 0; i < 5; i++ {
-		r := httptest.NewRequest("POST", "/api/auth/login", nil)
-		r.RemoteAddr = "172.20.0.1:123"
-		r.Header.Set("X-Real-IP", "203.0.113.1")
-		if !a.rateAllowed(r) {
-			t.Fatal("early rate limit")
-		}
-	}
-	r := httptest.NewRequest("POST", "/api/auth/login", nil)
-	r.RemoteAddr = "172.20.0.1:123"
-	r.Header.Set("X-Real-IP", "203.0.113.2")
-	if !a.rateAllowed(r) {
-		t.Fatal("different client incorrectly rate limited")
 	}
 }
 func TestGzipNegotiation(t *testing.T) {

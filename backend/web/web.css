@@ -99,6 +99,46 @@ a:focus-visible {
   display: grid;
   gap: 10px;
 }
+.login-card [hidden] {
+  display: none !important;
+}
+#mfa-qr {
+  display: block;
+  margin: 0 auto;
+  border-radius: 8px;
+}
+.mfa-hint {
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+#mfa-enrollment details {
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+#mfa-secret {
+  display: block;
+  overflow-wrap: anywhere;
+  margin-top: 8px;
+}
+.secondary {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--text);
+  background: transparent;
+}
+#mfa-recovery {
+  display: grid;
+  gap: 12px;
+}
+#recovery-codes {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  padding: 12px;
+  margin: 0;
+  font-size: 14px;
+}
 .login-card label {
   font-size: 14px;
 }
@@ -148,6 +188,24 @@ input[type="checkbox"] {
   line-height: 1.4;
   margin: 0 0 30px;
   overflow-wrap: anywhere;
+}
+.reading-title {
+  margin-bottom: 28px;
+}
+.reading-title h1 {
+  margin-bottom: 10px;
+}
+.reading-views {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.reading-views svg {
+  flex-shrink: 0;
 }
 .reading-main article {
   font-size: 16px;
