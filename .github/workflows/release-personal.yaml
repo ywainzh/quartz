@@ -32,10 +32,12 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
       - name: Test and compile
+        id: compile
         run: |
           (cd backend && go test -race ./... && go vet ./...)
           python3 -m unittest discover -s deploy -p test_sync.py
           version=$(cat VERSION)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           mkdir -p image release/package/deploy
           (cd backend && CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.arch }} go build -trimpath -ldflags="-s -w -X main.version=$version -X main.commit=$GITHUB_SHA" -o ../image/quartz-backend .)
           cp image/quartz-backend release/package/
@@ -55,7 +57,7 @@ jobs:
           context: image
           file: deploy/Dockerfile.release
           push: true
-          tags: ghcr.io/ywainzh/quartz-backend:0.0.3-${{ matrix.arch }}
+          tags: ghcr.io/ywainzh/quartz-backend:${{ steps.compile.outputs.version }}-${{ matrix.arch }}
           labels: |
             org.opencontainers.image.source=https://github.com/ywainzh/quartz
             org.opencontainers.image.revision=${{ github.sha }}
@@ -68,7 +70,7 @@ jobs:
           context: .
           file: deploy/Dockerfile.builder
           push: true
-          tags: ghcr.io/ywainzh/quartz-builder:0.0.3-${{ matrix.arch }}
+          tags: ghcr.io/ywainzh/quartz-builder:${{ steps.compile.outputs.version }}-${{ matrix.arch }}
           build-args: PROGRAM_COMMIT=${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/ywainzh/quartz

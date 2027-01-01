@@ -20,6 +20,12 @@ def main():
             for image in [backend,builder]:run(['docker','pull',image],env=env)
         old_backend=(base/'image.current').read_text().strip();old_builder=(base/'builder.current').read_text().strip()
         current=pathlib.Path('/srv/quartz/current');old_release=os.readlink(current)
+        for attempt in range(335):
+            state_path=pathlib.Path('/var/lib/quartz-sync/state.json')
+            state=json.loads(state_path.read_text()) if state_path.exists() else {}
+            if state.get('phase') not in ['fetch','build','publish']:break
+            time.sleep(1)
+        else:raise RuntimeError('Active note build did not finish; program update stopped')
         run(['systemctl','stop','quartz-sync'])
         try:
             write(base/'builder.current',builder+'\n')
