@@ -48,7 +48,7 @@ def main():
             output.mkdir();os.chown(output,10002,10002)
             name='quartz-build-'+release
             cmd=['docker','run','--name',name,'--rm','--network','none','--cpus','2','--memory','1536m','--memory-swap','1536m','--pids-limit','256','--cap-drop','ALL','--security-opt','no-new-privileges',
-                 '-e','CI=true','-e','OBSIDIAN_VAULT_PATH=/vault','-e','QUARTZ_OUTPUT_PATH=/output','-e','QUARTZ_NOTES_COMMIT='+sha,
+                 '-e','CI=true','-e','QUARTZ_OFFLINE_BUILD=true','-e','OBSIDIAN_VAULT_PATH=/vault','-e','QUARTZ_OUTPUT_PATH=/output','-e','QUARTZ_NOTES_COMMIT='+sha,
                  '--mount','type=bind,src=/var/lib/quartz-sync/vault,dst=/vault,readonly',
                  '--mount','type=bind,src='+str(output)+',dst=/output',image]
             try:subprocess.run(cmd,check=True,timeout=300)

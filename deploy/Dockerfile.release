@@ -2,7 +2,7 @@ FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata curl && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 10001 quartz && useradd -u 10001 -g 10001 -M -s /usr/sbin/nologin quartz
 WORKDIR /app
-COPY --chown=10001:10001 quartz-backend /app/quartz-backend
+COPY --chown=10001:10001 --chmod=0755 quartz-backend /app/quartz-backend
 USER 10001:10001
 ENV TZ=Asia/Shanghai GOMEMLIMIT=96MiB GOGC=75
 EXPOSE 8090

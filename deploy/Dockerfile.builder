@@ -11,4 +11,5 @@ RUN printf '%s\n' "$PROGRAM_COMMIT" > PROGRAM_COMMIT && npx quartz plugin instal
     && git config --system --add safe.directory /vault
 USER 10002:10002
 ENV NODE_OPTIONS=--max-old-space-size=1100
+RUN node deploy/warm-builder.mjs
 CMD ["node", "deploy/build-notes.mjs"]

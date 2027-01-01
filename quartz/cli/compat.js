@@ -20,7 +20,8 @@ const QUARTZ_PACKAGE = "@jackyzha0/quartz"
 export function readQuartzVersion(root = process.cwd()) {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"))
-    if (pkg?.name === QUARTZ_PACKAGE && typeof pkg.version === "string") return pkg.version
+    if (pkg?.name === QUARTZ_PACKAGE && typeof pkg.version === "string")
+      return typeof pkg.quartz?.engineVersion === "string" ? pkg.quartz.engineVersion : pkg.version
   } catch {}
   return undefined
 }

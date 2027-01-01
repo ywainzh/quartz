@@ -1,6 +1,7 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 import { createRequire } from "node:module"
+import { createHash } from "node:crypto"
 import { h } from "preact"
 import { FontsConfig, FontSpecification } from "../../cfg"
 import { BuildCtx } from "../../util/ctx"
@@ -417,6 +418,29 @@ export const Fonts: QuartzEmitterPlugin<FontsConfig> = (userOpts) => {
     async emit(ctx) {
       if (fontOriginOf(options, themeOf(ctx)) !== "selfHosted") return []
       const href = googleFontHref(resolveFontSpecs(options, readConfiguredTypography(ctx)))
+      // Builder images prewarm this immutable, configuration-keyed font cache.
+      const cache = path.resolve(
+        ".quartz-cache",
+        "fonts",
+        createHash("sha256").update(href).digest("hex"),
+      )
+      const fontsDir = path.join(ctx.argv.output, "static", "fonts")
+      try {
+        const names: string[] = JSON.parse(
+          await fs.readFile(path.join(cache, "manifest.json"), "utf8"),
+        )
+        for (const name of names) {
+          if (path.basename(name) !== name) throw new Error("Invalid font cache entry")
+          await fs.access(path.join(cache, name))
+        }
+        await fs.mkdir(fontsDir, { recursive: true })
+        for (const name of names)
+          await fs.copyFile(path.join(cache, name), path.join(fontsDir, name))
+        return names.map((name) => path.join(fontsDir, name) as FilePath)
+      } catch (error) {
+        if (process.env.QUARTZ_OFFLINE_BUILD === "true")
+          throw new Error("Prewarmed fonts are missing; rebuild the builder image")
+      }
       const res = await fetch(href, {
         headers: {
           "User-Agent":
@@ -426,7 +450,6 @@ export const Fonts: QuartzEmitterPlugin<FontsConfig> = (userOpts) => {
       if (!res.ok)
         throw new Error(`[fonts] Failed to fetch Google Fonts CSS: ${res.status} ${res.statusText}`)
       const { processedStylesheet, fontFiles } = processGoogleFonts(await res.text())
-      const fontsDir = path.join(ctx.argv.output, "static", "fonts")
       await fs.mkdir(fontsDir, { recursive: true })
       const written: FilePath[] = []
       for (const file of fontFiles) {
@@ -442,6 +465,12 @@ export const Fonts: QuartzEmitterPlugin<FontsConfig> = (userOpts) => {
       const cssPath = path.join(fontsDir, "quartz-fonts.css")
       await fs.writeFile(cssPath, processedStylesheet)
       written.push(cssPath as FilePath)
+      await fs.mkdir(cache, { recursive: true })
+      for (const file of written) await fs.copyFile(file, path.join(cache, path.basename(file)))
+      await fs.writeFile(
+        path.join(cache, "manifest.json"),
+        JSON.stringify(written.map((file) => path.basename(file))),
+      )
       return written
     },
   }
