@@ -78,12 +78,15 @@ class Sync:
 
     def synchronize(self):
         start = time.monotonic()
+        with self.lock: requested = self.state.get("desired", "")
         self.save(phase="fetch", started_at=time.time(), error="")
         vault = pathlib.Path(self.config["vault"])
         if not (vault/".git").exists():
             self.command(["git", "clone", "--no-checkout", self.config["repository"], str(vault)], 90)
         self.command(["git", "-C", str(vault), "-c", "core.hooksPath=/dev/null", "fetch", "origin", "main"], 60)
         sha = self.command(["git", "-C", str(vault), "rev-parse", "FETCH_HEAD"])
+        with self.lock:
+            if self.state.get("desired") == requested: self.save(desired=sha)
         self.command(["git", "-C", str(vault), "-c", "core.hooksPath=/dev/null", "checkout", "--force", "--detach", sha])
         fetch_seconds = time.monotonic()-start
         release = sha[:12] + "-" + str(time.time_ns())
