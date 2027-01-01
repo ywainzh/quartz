@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 for (const script of ["scripts/site.mjs", "scripts/check-site.mjs"]) {
-  const args = script.endsWith("site.mjs")
+  const args = script === "scripts/site.mjs"
     ? [script, "build"]
     : [script, process.env.QUARTZ_OUTPUT_PATH]
   const run = spawnSync(process.execPath, args, { stdio: "inherit" })
