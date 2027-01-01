@@ -10,6 +10,25 @@ spec=importlib.util.spec_from_file_location('sync_service',pathlib.Path(__file__
 service=importlib.util.module_from_spec(spec);spec.loader.exec_module(service)
 
 class SyncTests(unittest.TestCase):
+    def test_stale_build_is_discarded_and_latest_requeued(self):
+        with tempfile.TemporaryDirectory() as temp:
+            p=pathlib.Path(temp);(p/'secret').write_bytes(b'x'*32)
+            (p/'vault'/'.git').mkdir(parents=True)
+            config={'state_file':str(p/'state.json'),'secret_file':str(p/'secret'),
+                    'vault':str(p/'vault'),'repository':'unused','runner':'unused'}
+            s=service.Sync(config);s.enqueue('a'*40)
+            called=[]
+            def command(args,timeout=35):
+                called.append(args)
+                return 'a'*40 if 'rev-parse' in args else ''
+            s.command=command;s.latest=lambda:'b'*40
+            s.synchronize()
+            self.assertEqual(s.state['phase'],'queued')
+            self.assertEqual(s.state['desired'],'b'*40)
+            self.assertEqual(s.state['published'],'')
+            self.assertTrue(any('discard' in args for args in called))
+            self.assertFalse(any('publish' in args for args in called))
+
     def test_signature_repository_branch_and_delete(self):
         secret=b'x'*32
         data={'repository':{'full_name':'ywainzh/obsidian-vault'},'ref':'refs/heads/main','after':'a'*40}

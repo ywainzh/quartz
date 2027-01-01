@@ -93,7 +93,10 @@ class Sync:
         latest = self.latest()
         if latest != sha:
             self.command(["sudo", "-n", self.config["runner"], "discard", release, sha])
-            self.enqueue(latest); return
+            with self.lock:
+                self.save(phase="queued")
+                self.enqueue(latest)
+            return
         self.save(phase="publish")
         self.command(["sudo", "-n", self.config["runner"], "publish", release, sha], 45)
         with self.lock:
