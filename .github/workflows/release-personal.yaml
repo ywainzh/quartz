@@ -4,6 +4,11 @@ on:
     tags: ["v0.*"]
   workflow_dispatch:
     inputs:
+      release_tag:
+        description: Existing program tag to release or deploy
+        type: string
+        default: v0.0.3
+        required: true
       deploy:
         description: Deploy verified program and builder to Oracle
         type: boolean
@@ -27,6 +32,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: backend/go.mod
@@ -38,8 +45,10 @@ jobs:
           python3 -m unittest discover -s deploy -p test_sync.py
           version=$(cat VERSION)
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          commit=$(git rev-parse HEAD)
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
           mkdir -p image release/package/deploy
-          (cd backend && CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.arch }} go build -trimpath -ldflags="-s -w -X main.version=$version -X main.commit=$GITHUB_SHA" -o ../image/quartz-backend .)
+          (cd backend && CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.arch }} go build -trimpath -ldflags="-s -w -X main.version=$version -X main.commit=$commit" -o ../image/quartz-backend .)
           cp image/quartz-backend release/package/
           cp deploy/*.py deploy/*.service deploy/compose.app.yaml deploy/nginx-container.conf deploy/Dockerfile.* release/package/deploy/
           cp deploy/DEPLOYMENT.md deploy/SECURITY.md VERSION release/package/
@@ -60,7 +69,7 @@ jobs:
           tags: ghcr.io/ywainzh/quartz-backend:${{ steps.compile.outputs.version }}-${{ matrix.arch }}
           labels: |
             org.opencontainers.image.source=https://github.com/ywainzh/quartz
-            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.revision=${{ steps.compile.outputs.commit }}
           cache-from: type=gha,scope=backend-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=backend-${{ matrix.arch }}
       - name: Publish preinstalled builder
@@ -71,20 +80,21 @@ jobs:
           file: deploy/Dockerfile.builder
           push: true
           tags: ghcr.io/ywainzh/quartz-builder:${{ steps.compile.outputs.version }}-${{ matrix.arch }}
-          build-args: PROGRAM_COMMIT=${{ github.sha }}
+          build-args: PROGRAM_COMMIT=${{ steps.compile.outputs.commit }}
           labels: |
             org.opencontainers.image.source=https://github.com/ywainzh/quartz
-            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.revision=${{ steps.compile.outputs.commit }}
           cache-from: type=gha,scope=builder-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=builder-${{ matrix.arch }}
       - name: Record immutable image pair
         env:
           BACKEND: ${{ steps.backend.outputs.digest }}
           BUILDER: ${{ steps.builder.outputs.digest }}
+          PROGRAM_COMMIT: ${{ steps.compile.outputs.commit }}
         run: |
           python3 - <<'PY'
           import json,os
-          with open('release/images-${{ matrix.arch }}.json','w') as f:json.dump({'commit':os.environ['GITHUB_SHA'],'backend':'ghcr.io/ywainzh/quartz-backend@'+os.environ['BACKEND'],'builder':'ghcr.io/ywainzh/quartz-builder@'+os.environ['BUILDER']},f)
+          with open('release/images-${{ matrix.arch }}.json','w') as f:json.dump({'commit':os.environ['PROGRAM_COMMIT'],'backend':'ghcr.io/ywainzh/quartz-backend@'+os.environ['BACKEND'],'builder':'ghcr.io/ywainzh/quartz-builder@'+os.environ['BUILDER']},f)
           PY
       - uses: actions/upload-artifact@v4
         with:
@@ -97,6 +107,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag || github.ref }}
       - uses: actions/download-artifact@v4
         with:
           path: release
@@ -108,7 +120,7 @@ jobs:
         run: |
           version=$(cat VERSION)
           (cd release && sha256sum *.tar.gz images-*.json > SHA256SUMS)
-          gh release view "v$version" >/dev/null 2>&1 || gh release create "v$version" --target "$GITHUB_SHA" --title "Release v$version" --notes-file deploy/RELEASE_NOTES.md
+          gh release view "v$version" >/dev/null 2>&1 || gh release create "v$version" --verify-tag --title "Release v$version" --notes-file deploy/RELEASE_NOTES.md
           gh release upload "v$version" release/* --clobber
       - name: Deploy explicit ARM64 pair
         if: github.event_name == 'workflow_dispatch' && inputs.deploy
