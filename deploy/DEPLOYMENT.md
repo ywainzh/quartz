@@ -1,58 +1,33 @@
-# 版本 0.01：镜像部署与维护
+# Quartz 0.0.3：Oracle Webhook 部署
 
-程序仓库 ywainzh/quartz，私人笔记仓库 ywainzh/obsidian-vault。GitHub Actions 构建、私有 GHCR 发布、服务器 Docker Compose 拉取运行；现有 Nginx 负责 HTTPS。Go 服务直接提供已构建笔记、登录及分享页面。
+网站 https://obsidian.0222999.xyz，源站 oracle_vm / 163.192.25.13（ARM64）。程序仓库 ywainzh/quartz 的默认分支为 main，正式版本 v0.0.3，标题 Release v0.0.3。笔记来自私有仓库 ywainzh/obsidian-vault/main。
 
-## 发布产物
+## 日常同步
 
-- 程序 Release：ywainzh/quartz 的 v0.01，包含 Linux amd64 程序、Compose、Nginx、安装与升级脚本及 SHA256SUMS。公开附件不含笔记或凭据。
-- 应用镜像：ghcr.io/ywainzh/quartz-notes，保持私有，包含 Go 程序和完整静态笔记。标签使用 Actions run ID，实际部署固定 sha256 digest。
-- 数据：/var/lib/quartz-backend 挂载 /data，保存 SQLite、WAL 和 share.key。独立于镜像，不进入 Git 或 Release。
+GitHub push → POST /hooks/quartz → durable queue → git fetch → 预安装依赖的 builder 镜像构建 → 校验最新提交与产物 → 原子切换 /srv/quartz/current。
 
-## 构建与升级
+日常不拉取镜像、不安装依赖、不编译 Go、不重启后端。通知验证 HMAC-SHA256；2 秒合并推送；仅一个构建；失败 10/30/120 秒重试；每分钟检查漏送。独立用户 quartz-sync，服务监听 127.0.0.1:8093。构建限制 2 核、1536 MiB、300 秒且 network=none。
 
-1. 程序推送 v5；release-personal.yaml 在 v0.* 标签或手动触发时构建并上传 Release 包。
-2. 私人笔记推送 main 后，quartz-aliyun.yml 检出笔记与程序 v5，运行 Go race tests、go vet、Quartz 构建和产物检查，再构建和推送应用镜像。
-3. QUARTZ_DEPLOY_ENABLED 仓库变量设为 true 时自动部署，也可手动触发工作流的 deploy。发布前检查笔记最新提交，防止过期构建覆盖新版。
-4. Actions 使用当次 GITHUB_TOKEN 发布镜像，再通过 SSH 标准输入将短期 registry 凭据交给固定升级脚本。服务器自身登录 registry、拉镜像和 compose up，不需要新增长期 Packages token。
-5. Actions concurrency 和服务器 flock 串行发布。升级检查容器 healthy、版本接口、HTTPS 健康和未登录索引保护，失败恢复上个镜像；首次失败恢复旧 Nginx。
+## 目录与运维
 
-服务器不编译 Go 或 Markdown，不运行 Node.js。新功能收齐后统一推送发布；笔记日常同步自动构建新镜像。
+- /opt/quartz-app：root 管理的 Compose、image.current、builder.current、同步脚本。
+- /var/lib/quartz-sync：私有 Git checkout、持久队列 state.json、待发布 build/。
+- /srv/quartz：releases/ 与相对 current 链接，后端只读挂载整个父目录。
+- /var/lib/quartz-backend：SQLite、WAL、share.key、totp.key，权限 0700/0600，UID 10001。
+- /etc/quartz-sync：只读部署密钥、Webhook secret、SSH known_hosts；不入 Git。
 
-## 服务器路径
+查看：systemctl status quartz-sync；journalctl -u quartz-sync；curl http://127.0.0.1:8093/status；curl http://127.0.0.1:8090/api/version。
 
-| 路径                                        | 用途                                  |
-| ------------------------------------------- | ------------------------------------- |
-| /opt/quartz-app/compose.yaml                | 容器配置                              |
-| /opt/quartz-app/.env                        | 当前镜像 digest，供 Compose 读取      |
-| /opt/quartz-app/image.current               | 当前成功镜像                          |
-| /opt/quartz-app/image.previous              | 上个镜像                              |
-| /opt/quartz-app/deploy-history.log          | 发布版本历史，无分享 token            |
-| /opt/quartz-app/nginx-before-container.conf | 初次迁移前 Nginx 备份                 |
-| /var/lib/quartz-backend                     | 数据库与 share.key                    |
-| /usr/local/bin/quartz-deploy-container      | 受限升级入口，只接受本项目镜像 digest |
+## 程序发布
 
-宿主机端口只发布 127.0.0.1:8090；容器内监听 0.0.0.0:8090。Nginx 覆盖客户端转发头，内部接口及点目录不公开。容器 UID/GID 为 10001，根文件系统只读，移除 capabilities，日志轮转，Go 软内存预算 96 MiB、硬限制 192 MiB。
+release-personal.yaml 为 AMD64/ARM64 构建 backend 和 builder 两个匹配镜像，发布程序包、镜像 digest 清单和 SHA256SUMS。程序镜像无笔记。推送版本标签只发布产物，手动 workflow_dispatch deploy=true 才通过受限 quartz-program-deploy 脚本激活。
 
-## 初次安装
+原私人笔记 quartz-aliyun.yml 已改为仅手动验证/应急通知；synchronize=true 可发送签名同步请求，不创建镜像。新的程序发布后更新该验证工作流的 ref 到对应正式标签。
 
-1. 服务器以 root 运行 install-container.sh，准备独立目录、Compose、固定升级脚本与受限 sudo。
-2. 将 nginx-container.conf 放 /opt/quartz-app，将正式管理员密码通过私人途径暂放 /root/quartz-bootstrap/admin-password（0600），不使用本地测试密码。
-3. 准备完成后创建 /opt/quartz-app/deploy-enabled，并触发私人工作流部署。
-4. 首次升级拉取镜像，通过标准输入初始化 admin 密码，启动应用并检查健康；成功后备份和切换 Nginx。
-5. 验证真实登录、退出、目录、外链和分享生命周期后，停止旧 Authelia/Redis，保留其数据与配置供回滚，并删除一次性明文初始化文件。
+升级脚本暂停同步，构建匹配笔记、切换后端并验证，再发布笔记；错误恢复后端、builder 和笔记指针。日常笔记回滚仅切 current 链接，无需重启。保留当前与前两版，清理至少等待 5 分钟让已有请求结束；仅继承前两版自己的带摘要 JS/CSS，删除的笔记及附件不继承。
 
-登录账号 admin，密码沿用用户选定的正式密码；旧会话不迁移，需要重新登录。正常笔记和资源均受会话保护。分享 token 逐次校验，访客没有知识库目录、搜索索引或管理入口。
+## 迁移与数据恢复
 
-## 检查与回滚
+先预部署与测试，再暂停阿里云写入，停止旧容器并复制完整数据；保持同一 origin、数据库及两个密钥，保留现有会话、TOTP 与分享。Cloudflare 仅更改本域名 A 记录源站，保留 proxy 与源站 TLS 保护。阿里云旧容器和迁移加密备份保留 7 天后按专属路径清理。
 
-    cd /opt/quartz-app
-    docker compose -f compose.yaml ps
-    docker stats --no-stream
-    curl -fsS http://127.0.0.1:8090/api/version
-    nginx -t
-
-确认 image.previous 为有效 digest 后，将 QUARTZ_IMAGE 设为其值再 compose up -d，随后验证健康与登录。已拉取的旧镜像可离线复用；拉取新镜像通过 Actions 短期凭据。回滚保留 SQLite 和 share.key，未来数据库迁移要求向后兼容。
-
-首次回退：恢复 nginx-before-container.conf，nginx -t 通过后 reload，并启动旧 Authelia/Redis。新版使用 Docker Compose，旧 install-backend.sh/systemd/tar 上传方案只作历史资料。
-
-SQLite 在线备份使用 backup API；维护窗口中也可停应用后复制完整数据目录。必须同时保留 share.key，备份放私人目录，不进 Git 或镜像。丢失 share.key 会使旧分享链接失效。
+若迁移后回滚，先停止 Oracle 写入并复制最新数据回阿里云，再恢复原容器和 DNS。不得直接启动旧快照并丢失迁移后的数据。

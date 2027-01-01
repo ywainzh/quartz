@@ -2,7 +2,7 @@
 
 Go 标准库 HTTP 服务、SQLite 持久化。与 Quartz 同仓库；生产环境使用应用镜像，由 Go 校验登录并提供静态笔记，宿主机 Nginx 负责 HTTPS。分享访客访问独立的单篇阅读页面，不加载目录、搜索索引或 Quartz 管理脚本。
 
-版本 0.01 的镜像部署以 [deploy/DEPLOYMENT.md](../deploy/DEPLOYMENT.md) 为准。下文首次 systemd 安装步骤保留为之前方案参考，当前采用 Docker Compose。
+版本 0.0.3 的 Oracle 部署以 [deploy/DEPLOYMENT.md](../deploy/DEPLOYMENT.md) 为准。下文首次 systemd 安装步骤保留为之前方案参考，当前采用 Docker Compose。
 
 ## 数据和接口
 

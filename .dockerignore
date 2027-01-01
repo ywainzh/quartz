@@ -1,0 +1,11 @@
+.git
+node_modules
+public
+content
+.quartz
+backend/data
+backend/quartz-backend*
+image
+release
+*.tar.gz
+**/__pycache__

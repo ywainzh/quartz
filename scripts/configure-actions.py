@@ -1,7 +1,7 @@
 """Configure private-repository deployment without printing or persisting GitHub tokens.
 
 Prerequisite: pip install --target .quartz/python PyNaCl
-Run after the Quartz implementation has been pushed to its v5 branch.
+Run after the Quartz implementation has been pushed to its main branch.
 """
 
 import base64

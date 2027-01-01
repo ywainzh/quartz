@@ -2,7 +2,7 @@ package main
 
 import "strings"
 
-var version = "0.02"
+var version = "0.0.3"
 var commit = "development"
 
 func acceptsGzip(header string) bool {

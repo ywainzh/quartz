@@ -5,19 +5,20 @@ import os from "node:os"
 import { createHash } from "node:crypto"
 import { gzip } from "node:zlib"
 import { promisify } from "node:util"
-import { spawn, spawnSync } from "node:child_process"
+import { spawn } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { globby } from "globby"
 import chokidar from "chokidar"
 import serveHandler from "serve-handler"
 import YAML from "yaml"
+import { readModifiedTimes } from "./site-history.mjs"
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 // Quartz's gitignore-aware scanner must not read from an ignored checkout directory.
 const tempRoot = path.resolve(os.tmpdir())
 const workspaceName = `quartz-private-${createHash("sha256").update(root).digest("hex").slice(0, 16)}`
 const stage = path.join(tempRoot, workspaceName, "content")
-const output = path.join(root, "public")
+const output = path.resolve(process.env.QUARTZ_OUTPUT_PATH ?? path.join(root, "public"))
 const mode = process.argv[2] ?? "build"
 if (!["build", "preview"].includes(mode))
   throw new Error("Usage: node scripts/site.mjs [build|preview]")
@@ -61,6 +62,7 @@ async function prepare() {
     gitignore: true,
     ignore,
   })
+  const modifiedTimes = process.env.CI ? readModifiedTimes(vault) : new Map()
   for (const relative of files) {
     const source = path.join(vault, relative)
     const target = path.join(stage, relative)
@@ -69,15 +71,7 @@ async function prepare() {
     await fs.mkdir(path.dirname(target), { recursive: true })
     await fs.copyFile(source, target)
     let modified = stat.mtime
-    if (process.env.CI) {
-      const history = spawnSync("git", ["log", "-1", "--format=%aI", "--", relative], {
-        cwd: vault,
-        encoding: "utf8",
-        windowsHide: true,
-      })
-      const date = new Date(history.stdout.trim())
-      if (history.status === 0 && !Number.isNaN(date.getTime())) modified = date
-    }
+    if (modifiedTimes.has(relative)) modified = modifiedTimes.get(relative)
     await fs.utimes(target, stat.atime, modified)
   }
   if (!files.includes("index.md")) {
@@ -148,7 +142,7 @@ async function precompress() {
       const fullPath = path.join(output, relative)
       const content = await fs.readFile(fullPath)
       if (content.length < 1024) return
-      const compressed = await gzipAsync(content, { level: 9 })
+      const compressed = await gzipAsync(content, { level: 6 })
       if (compressed.length < content.length) {
         await fs.writeFile(`${fullPath}.gz`, compressed)
         count++

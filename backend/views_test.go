@@ -27,11 +27,11 @@ func TestSharedViewCountAndFavicon(t *testing.T) {
 	}
 	for _, url := range []string{"/login", "/s/" + token, "/s/invalid"} {
 		w := call(h, "GET", url, "", "", "")
-		if !strings.Contains(w.Body.String(), "/_quartz/icon.png?v=0.02") {
+		if !strings.Contains(w.Body.String(), "/_quartz/icon.png?v=0.0.3") {
 			t.Fatal("missing favicon in page")
 		}
 	}
-	icon := call(h, "GET", "/_quartz/icon.png?v=0.02", "", "", "")
+	icon := call(h, "GET", "/_quartz/icon.png?v=0.0.3", "", "", "")
 	if icon.Code != 200 || icon.Header().Get("Content-Type") != "image/png" || !bytes.HasPrefix(icon.Body.Bytes(), []byte{137, 80, 78, 71}) {
 		t.Fatal("favicon unavailable")
 	}

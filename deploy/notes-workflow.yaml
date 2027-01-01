@@ -1,24 +1,20 @@
-name: Build and deploy private knowledge base
+name: Verify private knowledge base manually
 on:
-  push:
-    branches: [main]
-    paths-ignore: [".obsidian/**", "AGENTS.md", "agent.md"]
   workflow_dispatch:
     inputs:
-      deploy:
-        description: Deploy the verified image to the server
+      synchronize:
+        description: Request Oracle synchronization after verification
         type: boolean
-        default: true
+        default: false
 permissions:
   contents: read
-  packages: write
 concurrency:
-  group: quartz-production
-  cancel-in-progress: false
+  group: quartz-manual-verification
+  cancel-in-progress: true
 jobs:
-  build:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -27,28 +23,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ywainzh/quartz
-          ref: v5
+          ref: v0.0.3
           path: quartz
-          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: quartz/package-lock.json
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: quartz/backend/go.mod
-          cache-dependency-path: quartz/backend/go.sum
-      - name: Test and compile backend
-        working-directory: quartz/backend
-        run: |
-          go test -race ./...
-          go vet ./...
-          mkdir -p ../image
-          version=$(cat ../VERSION)
-          commit=$(git rev-parse HEAD)
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w -X main.version=$version -X main.commit=$commit" -o ../image/quartz-backend .
-      - name: Build and verify private notes
+      - name: Build and verify notes
         working-directory: quartz
         env:
           OBSIDIAN_VAULT_PATH: ../vault
@@ -57,53 +39,16 @@ jobs:
           npx quartz plugin install
           npm run site:build
           npm run site:check
-          notes_sha=$(git -C ../vault rev-parse HEAD)
-          quartz_sha=$(git rev-parse HEAD)
-          printf '{"version":"%s","notesCommit":"%s","quartzCommit":"%s","runId":"%s"}\n' "$(cat VERSION)" "$notes_sha" "$quartz_sha" "$GITHUB_RUN_ID" > public/release.json
-          cp -a public image/site
-          cp deploy/Dockerfile.release image/Dockerfile
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push private application image
-        id: image
-        uses: docker/build-push-action@v6
-        with:
-          context: quartz/image
-          push: true
-          tags: ghcr.io/ywainzh/quartz-notes:run-${{ github.run_id }}-${{ github.run_attempt }}
-          labels: |
-            org.opencontainers.image.source=https://github.com/ywainzh/obsidian-vault
-            org.opencontainers.image.version=0.02
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-      - name: Verify private package
-        run: |
-          status=$(curl -s -o /dev/null -w '%{http_code}' 'https://ghcr.io/token?service=ghcr.io&scope=repository:ywainzh/quartz-notes:pull')
-          test "$status" = 401 || test "$status" = 403
-          echo 'Private application package confirmed'
-      - name: Deploy image digest and check production
-        if: (github.event_name == 'push' && vars.QUARTZ_DEPLOY_ENABLED == 'true') || (github.event_name == 'workflow_dispatch' && inputs.deploy)
+      - name: Request Oracle synchronization
+        if: inputs.synchronize
         env:
-          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
-          DEPLOY_KEY: ${{ secrets.ALIYUN_DEPLOY_KEY }}
-          KNOWN_HOSTS: ${{ secrets.ALIYUN_KNOWN_HOSTS }}
-          DEPLOY_HOST: ${{ secrets.ALIYUN_HOST }}
-          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOOK_SECRET: ${{ secrets.QUARTZ_WEBHOOK_SECRET }}
         run: |
-          set -euo pipefail
-          latest=$(git -C vault ls-remote origin refs/heads/main | cut -f1)
-          current=$(git -C vault rev-parse HEAD)
-          if [[ "$latest" != "$current" ]]; then echo 'Skipping outdated notes image'; exit 0; fi
-          key_dir="$RUNNER_TEMP/quartz-ssh"
-          mkdir -p "$key_dir"
-          printf '%s\n' "$DEPLOY_KEY" > "$key_dir/key"
-          printf '%s\n' "$KNOWN_HOSTS" > "$key_dir/known_hosts"
-          chmod 600 "$key_dir/key" "$key_dir/known_hosts"
-          trap 'rm -f "$key_dir/key"' EXIT
-          printf '%s\n' "$REGISTRY_TOKEN" | ssh -i "$key_dir/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$key_dir/known_hosts" "quartz-deploy@$DEPLOY_HOST" "sudo /usr/local/bin/quartz-deploy-container ghcr.io/ywainzh/quartz-notes@$IMAGE_DIGEST"
-          test "$(curl -s -o /dev/null -w '%{http_code}' https://obsidian.0222999.xyz/static/contentIndex.json)" = 302
-          test "$(curl -s -o /dev/null -w '%{http_code}' https://obsidian.0222999.xyz/healthz)" = 200
+          python3 - <<'PY'
+          import os,json,hmac,hashlib,urllib.request,subprocess,uuid
+          sha=subprocess.check_output(['git','-C','vault','rev-parse','HEAD'],text=True).strip()
+          body=json.dumps({'repository':{'full_name':'ywainzh/obsidian-vault'},'ref':'refs/heads/main','after':sha}).encode()
+          sig='sha256='+hmac.new(os.environ['HOOK_SECRET'].encode(),body,hashlib.sha256).hexdigest()
+          req=urllib.request.Request('https://obsidian.0222999.xyz/hooks/quartz',data=body,headers={'Content-Type':'application/json','X-GitHub-Event':'push','X-GitHub-Delivery':str(uuid.uuid4()),'X-Hub-Signature-256':sig})
+          with urllib.request.urlopen(req,timeout=15) as r:assert r.status==202
+          PY

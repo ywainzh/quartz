@@ -1,0 +1,18 @@
+[Unit]
+Description=Quartz GitHub note synchronization
+After=network-online.target docker.service
+Wants=network-online.target
+[Service]
+User=quartz-sync
+Group=quartz-sync
+ExecStart=/usr/bin/python3 /opt/quartz-app/sync-service.py --config /etc/quartz-sync/config.json
+Restart=always
+RestartSec=5
+UMask=0077
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+MemoryMax=192M
+TasksMax=64
+[Install]
+WantedBy=multi-user.target

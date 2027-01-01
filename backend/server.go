@@ -56,7 +56,7 @@ func (a *App) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	mux.HandleFunc("GET /api/version", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, 200, map[string]string{"version": version, "commit": commit})
+		writeJSON(w, 200, a.forRequest(r).releaseVersion())
 	})
 	mux.HandleFunc("GET /login", a.loginPage)
 	mux.HandleFunc("POST /api/auth/login", a.login)
@@ -101,6 +101,7 @@ func (a *App) routes() http.Handler {
 	})
 	{
 		mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+			a := a.forRequest(r)
 			if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/internal/") || strings.HasPrefix(r.URL.Path, "/s/") || strings.HasPrefix(r.URL.Path, "/_quartz/") {
 				http.NotFound(w, r)
 				return
@@ -144,6 +145,7 @@ func (a *App) routes() http.Handler {
 		})
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = a.pinRelease(r)
 		w.Header().Set("Cache-Control", "private, no-store, max-age=0")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -282,6 +284,7 @@ func (a *App) shareInfo(x Share) map[string]any {
 	return map[string]any{"enabled": true, "expired": expired, "days": x.Days, "expiresAt": x.Expires, "url": a.origin + "/s/" + a.store.token(x)}
 }
 func (a *App) manageShare(w http.ResponseWriter, r *http.Request) {
+	a = a.forRequest(r)
 	if !a.authenticated(r) {
 		fail(w, 401, "请先登录")
 		return

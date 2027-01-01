@@ -3,10 +3,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && groupadd -g 10001 quartz && useradd -u 10001 -g 10001 -M -s /usr/sbin/nologin quartz
 WORKDIR /app
 COPY --chown=10001:10001 quartz-backend /app/quartz-backend
-COPY --chown=10001:10001 site/ /app/site/
 USER 10001:10001
 ENV TZ=Asia/Shanghai GOMEMLIMIT=96MiB GOGC=75
 EXPOSE 8090
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=6 CMD curl -fsS http://127.0.0.1:8090/healthz || exit 1
 ENTRYPOINT ["/app/quartz-backend"]
-CMD ["--container", "--listen", "0.0.0.0:8090", "--site", "/app/site", "--data", "/data", "--origin", "https://obsidian.0222999.xyz"]
+CMD ["--container", "--listen", "0.0.0.0:8090", "--site", "/site/current", "--data", "/data", "--origin", "https://obsidian.0222999.xyz"]
